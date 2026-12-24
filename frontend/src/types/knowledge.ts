@@ -58,11 +58,13 @@ export interface ChapterSummaryItem {
 
 export interface VolumeSummaryItem {
   volume_num: number;
+  title?: string | null;
   summary: string;
 }
 
 export interface BookSummaries {
   as_of: string | null;
+  volume_titles?: Record<string, string>;
   chapters: ChapterSummaryItem[];
   volumes: VolumeSummaryItem[];
 }

@@ -3,6 +3,7 @@ import {
   buildChapterBuckets,
   filterChaptersByQuery,
   formatChapterNumber,
+  formatVolumeHeading,
   getAdjacentChapter,
   getReadingProgressPercent,
   groupChaptersByVolume,
@@ -74,5 +75,13 @@ describe('chapters helpers', () => {
   it('matches volume.chapter queries like "2.1"', () => {
     const matches = filterChaptersByQuery(SAMPLE_CHAPTERS, '2.1');
     expect(matches[0].id).toBe('vol_2_chap_1');
+  });
+
+  it('formats volume heading with optional volume title', () => {
+    const titles = { '1': 'Child of Shadows', '2': '  ' };
+    expect(formatVolumeHeading(1, 'Том', titles)).toBe('Том 1 · Child of Shadows');
+    expect(formatVolumeHeading(2, 'Том', titles)).toBe('Том 2');
+    expect(formatVolumeHeading(3, 'Volume', titles)).toBe('Volume 3');
+    expect(formatVolumeHeading(1, 'Volume')).toBe('Volume 1');
   });
 });

@@ -14,6 +14,7 @@ import {
   buildChapterBuckets,
   filterChaptersByQuery,
   formatChapterNumber,
+  formatVolumeHeading,
 } from '../services/chapters';
 import { cleanChapterTitle } from '../services/formatting';
 import { M3_SPRINGS } from '../theme/m3Tokens';
@@ -22,6 +23,7 @@ import type { ChapterInfo } from '../types/book';
 interface ChapterStepperProps {
   chapters: ChapterInfo[];
   activeChapter: ChapterInfo | null;
+  volumeTitles?: Record<string, string>;
   hasPrev: boolean;
   hasNext: boolean;
   onSelectChapter: (chapterId: string) => void;
@@ -33,6 +35,7 @@ interface ChapterStepperProps {
 export function ChapterStepper({
   chapters,
   activeChapter,
+  volumeTitles,
   hasPrev,
   hasNext,
   onSelectChapter,
@@ -247,9 +250,14 @@ export function ChapterStepper({
                     ? Boolean(expandedBuckets[bucket.key])
                     : expandedBuckets[bucket.key] !== false;
                   const hasActive = bucket.key === activeBucketKey;
+                  const volumeHeading = formatVolumeHeading(
+                    bucket.volumeNum,
+                    t.bookmark.volumeFull,
+                    volumeTitles,
+                  );
                   const heading = bucket.rangeLabel
-                    ? `${t.bookmark.volumeFull} ${bucket.volumeNum} · ${bucket.rangeLabel}`
-                    : `${t.bookmark.volumeFull} ${bucket.volumeNum}`;
+                    ? `${volumeHeading} · ${bucket.rangeLabel}`
+                    : volumeHeading;
 
                   return (
                     <div key={bucket.key}>

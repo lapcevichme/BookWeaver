@@ -273,12 +273,38 @@ async def get_book_summaries(
             synopsis=cs.synopsis if cs else None,
         ))
 
+    book = repo.get_book()
+    raw_vol_titles = (book.config or {}).get("volume_titles") if book else None
+    all_volume_titles: Dict[str, str] = (
+        {str(k): str(v) for k, v in raw_vol_titles.items() if str(v).strip()}
+        if isinstance(raw_vol_titles, dict)
+        else {}
+    )
+
     volume_items: List[VolumeSummaryItem] = []
     for vr in vol_records:
         if limit is not None:
             last_pos = vol_last_order.get(vr.volume_num)
             if last_pos is None or last_pos > limit:
                 continue
-        volume_items.append(VolumeSummaryItem(volume_num=vr.volume_num, summary=vr.summary))
+        volume_items.append(
+            VolumeSummaryItem(
+                volume_num=vr.volume_num,
+                title=all_volume_titles.get(str(vr.volume_num)),
+                summary=vr.summary,
+            )
+        )
 
-    return BookSummariesResponse(as_of=as_of, chapters=chapter_items, volumes=volume_items)
+    visible_volumes = {ch.volume_num for ch in chapter_items} | {v.volume_num for v in volume_items}
+    visible_volume_titles = {
+        str(v): all_volume_titles[str(v)]
+        for v in sorted(visible_volumes)
+        if str(v) in all_volume_titles
+    }
+
+    return BookSummariesResponse(
+        as_of=as_of,
+        volume_titles=visible_volume_titles,
+        chapters=chapter_items,
+        volumes=volume_items,
+    )

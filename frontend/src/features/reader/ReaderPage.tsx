@@ -17,7 +17,7 @@ import { useCodex } from '../../hooks/useCodex';
 import { useDelayedLoading } from '../../hooks/useDelayedLoading';
 import { useI18n } from '../../i18n/I18nContext';
 import { fetchChapterText, getBookImageUrl, getCachedChapterText } from '../../services/api';
-import { formatChapterNumber } from '../../services/chapters';
+import { formatChapterNumber, formatVolumeHeading } from '../../services/chapters';
 import { cleanChapterTitle, parseChapterBlocks } from '../../services/formatting';
 import { readChapterScrollRatio, saveChapterScrollRatio } from '../../services/scrollProgress';
 import { createHighlightMatcher, highlightParagraph } from '../../services/textHighlighter';
@@ -329,6 +329,7 @@ export function ReaderPage() {
           <ChapterStepper
             chapters={bookDetails.chapters}
             activeChapter={activeChapter}
+            volumeTitles={bookDetails.volume_titles}
             hasPrev={Boolean(prevChapter)}
             hasNext={Boolean(nextChapter)}
             onSelectChapter={goToChapter}
@@ -432,8 +433,12 @@ export function ReaderPage() {
             className={`mx-auto mb-7 ${COLUMN_WIDTH_CLASS[prefs.columnWidth]} space-y-1.5 border-b border-outline-variant/40 pb-5`}
           >
             <div className="font-mono text-xs font-bold uppercase tracking-wider text-primary">
-              {t.bookmark.volumeFull} {activeChapter.volume_num} · {t.bookmark.chapterFull}{' '}
-              {formatChapterNumber(activeChapter.chapter_num)}
+              {formatVolumeHeading(
+                activeChapter.volume_num,
+                t.bookmark.volumeFull,
+                bookDetails.volume_titles,
+              )}{' '}
+              · {t.bookmark.chapterFull} {formatChapterNumber(activeChapter.chapter_num)}
             </div>
             {cleanTitle && (
               <h1 className="text-2xl font-extrabold tracking-tight text-on-surface sm:text-3xl">

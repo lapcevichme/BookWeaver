@@ -20,6 +20,7 @@ export interface BookDetails {
   book_id: string;
   title: string;
   author: string | null;
+  volume_titles?: Record<string, string>;
   chapters: ChapterInfo[];
 }
 

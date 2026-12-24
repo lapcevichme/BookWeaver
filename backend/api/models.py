@@ -53,6 +53,7 @@ class ProjectDetailsResponse(BaseModel):
     book_id: str
     title: str
     author: Optional[str] = None
+    volume_titles: Dict[str, str] = Field(default_factory=dict)
     chapters: List[ChapterStatusDto]
 
 class ImportProjectResponse(BaseModel):
@@ -263,10 +264,12 @@ class ChapterSummaryItem(BaseModel):
 
 class VolumeSummaryItem(BaseModel):
     volume_num: int
+    title: Optional[str] = None
     summary: str
 
 
 class BookSummariesResponse(BaseModel):
     as_of: Optional[str] = None
+    volume_titles: Dict[str, str] = Field(default_factory=dict)
     chapters: List[ChapterSummaryItem] = Field(default_factory=list)
     volumes: List[VolumeSummaryItem] = Field(default_factory=list)

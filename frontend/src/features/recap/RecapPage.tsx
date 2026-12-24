@@ -6,7 +6,7 @@ import { ChapterStepper } from '../../components/ChapterStepper';
 import { useDelayedLoading } from '../../hooks/useDelayedLoading';
 import { useSummaries } from '../../hooks/useSummaries';
 import { useI18n } from '../../i18n/I18nContext';
-import { formatChapterNumber } from '../../services/chapters';
+import { formatChapterNumber, formatVolumeHeading } from '../../services/chapters';
 import { cleanChapterTitle } from '../../services/formatting';
 import { M3_SPRINGS } from '../../theme/m3Tokens';
 import type { ChapterSummaryItem } from '../../types/knowledge';
@@ -85,6 +85,7 @@ export function RecapPage() {
         <ChapterStepper
           chapters={bookDetails.chapters}
           activeChapter={activeChapter}
+          volumeTitles={bookDetails.volume_titles}
           hasPrev={Boolean(prevChapter)}
           hasNext={Boolean(nextChapter)}
           onSelectChapter={goToChapter}
@@ -131,6 +132,11 @@ export function RecapPage() {
                   whileTap={{ scale: 0.94, borderRadius: '10px' }}
                   transition={M3_SPRINGS.spatial.fast}
                   onClick={() => jumpToVolume(g.volumeNum)}
+                  title={formatVolumeHeading(
+                    g.volumeNum,
+                    t.bookmark.volumeFull,
+                    recap.summaries?.volume_titles ?? bookDetails.volume_titles,
+                  )}
                   className={`m3-color-transition inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 text-xs font-bold ${
                     g.volumeSummary
                       ? 'bg-primary-container text-on-primary-container'
@@ -172,7 +178,11 @@ export function RecapPage() {
                 >
                   <span className="flex flex-wrap items-center gap-2.5 text-lg font-extrabold tracking-tight text-on-surface">
                     <span>
-                      {t.bookmark.volumeFull} {group.volumeNum}
+                      {formatVolumeHeading(
+                        group.volumeNum,
+                        t.bookmark.volumeFull,
+                        recap.summaries?.volume_titles ?? bookDetails.volume_titles,
+                      )}
                     </span>
                     <span className="rounded-full bg-surface-container-high px-2.5 py-0.5 font-mono text-xs font-semibold text-on-surface-variant">
                       {group.chapters.length}

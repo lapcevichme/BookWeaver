@@ -57,10 +57,18 @@ async def get_project_details(book_name: str):
             "has_audio": has_audio
         })
 
+    raw_vol_titles = (book.config or {}).get("volume_titles")
+    volume_titles = (
+        {str(k): str(v) for k, v in raw_vol_titles.items() if str(v).strip()}
+        if isinstance(raw_vol_titles, dict)
+        else {}
+    )
+
     return {
         "book_id": book.id,
         "title": book.title,
         "author": book.author,
+        "volume_titles": volume_titles,
         "chapters": chapters_status
     }
 

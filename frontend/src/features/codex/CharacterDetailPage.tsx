@@ -103,6 +103,7 @@ export function CharacterDetailPage() {
           <ChapterStepper
             chapters={bookDetails.chapters}
             activeChapter={activeChapter}
+            volumeTitles={bookDetails.volume_titles}
             hasPrev={Boolean(prevChapter)}
             hasNext={Boolean(nextChapter)}
             onSelectChapter={goToChapter}
@@ -196,6 +197,7 @@ export function CharacterDetailPage() {
         <ChapterStepper
           chapters={bookDetails.chapters}
           activeChapter={activeChapter}
+          volumeTitles={bookDetails.volume_titles}
           hasPrev={Boolean(prevChapter)}
           hasNext={Boolean(nextChapter)}
           onSelectChapter={goToChapter}

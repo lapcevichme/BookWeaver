@@ -5,6 +5,15 @@ export function formatChapterNumber(num: number): string {
   return Number.isInteger(num) ? String(num) : String(num);
 }
 
+export function formatVolumeHeading(
+  volumeNum: number,
+  volumeLabel: string,
+  volumeTitles?: Record<string, string>,
+): string {
+  const title = volumeTitles?.[String(volumeNum)]?.trim();
+  return title ? `${volumeLabel} ${volumeNum} · ${title}` : `${volumeLabel} ${volumeNum}`;
+}
+
 export function groupChaptersByVolume(chapters: ChapterInfo[]): VolumeGroup[] {
   const byVolume = new Map<number, ChapterInfo[]>();
   for (const chapter of chapters) {

@@ -2,6 +2,7 @@
 BookWeaver CLI: команды без интерактива — для агентов, скриптов и человека.
 
     uv run cli.py import <файл.epub>
+    uv run cli.py volumes split <книга> (--map volumes.json | --every N) [--dry-run] [--keep-ids]
     uv run cli.py run <книга> [--stages summary,chars,scenario,speakers] [--max-chapters N] [--force]
                                             # готовые главы пропускаются; --force — заново
     uv run cli.py tts <книга> vol_1_chap_1 [vol_1_chap_2 ...]
@@ -273,6 +274,25 @@ def cmd_catchup(args) -> dict:
         progress_callback=_progress,
     )
     return {"book": args.book, "result": "ok", **res}
+
+
+def cmd_volumes(args) -> dict:
+    from utils.volume_splitter import split_book_volumes
+    _repo(args.book)
+    if args.action != "split":
+        raise CliError(f"Неизвестное действие volumes: {args.action}")
+    try:
+        return split_book_volumes(
+            args.book,
+            map_path=Path(args.map) if args.map else None,
+            every=args.every,
+            dry_run=args.dry_run,
+            keep_ids=args.keep_ids,
+        )
+    except FileNotFoundError as e:
+        raise CliError(str(e), code=EXIT_NOT_FOUND)
+    except ValueError as e:
+        raise CliError(str(e))
 
 
 def cmd_tts(args) -> dict:
@@ -859,6 +879,29 @@ def _human(command: str, result: dict) -> str:
         return "\n".join(out)
     if command == "characters":
         return _table(result["characters"], ["name", "gender", "role", "chapters", "replicas", "voice", "voice_source", "wanted", "voice_profile"])
+    if command == "volumes":
+        dry = " [DRY-RUN]" if result.get("dry_run") else ""
+        mode = result.get("mode", "full")
+        head = (
+            f"Переразметка томов '{result['book']}'{dry} (режим: {mode}): "
+            f"{result['volumes_count']} том(ов), глав: {result['total_chapters']}, "
+            f"изменено volume_num: {result['changed_volume']}, "
+            f"ID: {result['changed_ids']}, файлов перенесено: {result['files_moved']}\n"
+        )
+        rows = [
+            {
+                "volume": r["volume"],
+                "title": r.get("title") or "—",
+                "range": f"{r['from_chapter']}..{r['to_chapter']}",
+                "chapters": r["chapters"],
+                "story": r["story_chapters"],
+            }
+            for r in result.get("volumes", [])
+        ]
+        out = [head + _table(rows, ["volume", "title", "range", "chapters", "story"])]
+        if mode == "volume_only":
+            out.append("\nℹ️ Книга уже содержит данные анализа — Chapter.id сохранены без изменений (обновлены только volume_num и названия томов).")
+        return "\n".join(out)
     return json.dumps(result, ensure_ascii=False, indent=2, default=str)
 
 
@@ -872,6 +915,15 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("import", parents=[common], help="импорт книги из файла (.epub/.txt)")
     p.add_argument("file"); p.set_defaults(func=cmd_import)
+
+    p = sub.add_parser("volumes", parents=[common], help="переразметка томов книги (для веб-новелл без томов)")
+    p.add_argument("action", choices=["split"])
+    p.add_argument("book")
+    p.add_argument("--map", default=None, help="JSON-файл с картой томов ([{volume, from, to, title?}, ...])")
+    p.add_argument("--every", type=int, default=None, help="нарезать на тома по N сюжетных глав")
+    p.add_argument("--dry-run", action="store_true", help="показать план разбиения без изменения БД и файлов")
+    p.add_argument("--keep-ids", action="store_true", help="не менять Chapter.id, обновить только volume_num и названия томов")
+    p.set_defaults(func=cmd_volumes)
 
     p = sub.add_parser("run", parents=[common], help="этапы анализа: summary, chars, scenario, speakers")
     p.add_argument("book")
