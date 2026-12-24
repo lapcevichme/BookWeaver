@@ -23,8 +23,15 @@ cd BookWeaver
 
 # 1. Импортируйте и обработайте книгу через CLI (или положите готовые проекты в ./output)
 cd backend
-uv run python cli.py import ../input/books/my_book.epub my_book
-uv run python cli.py run my_book --skip-scenario --skip-speakers
+BOOKWEAVER_MODE=lite uv run python cli.py import ../input/books/my_book.epub
+BOOKWEAVER_MODE=lite uv run python cli.py run my_book --stages summary,chars
+
+# Для длинных книг (1000–3000+ глав) — быстрый прогрев до закладки K:
+# BOOKWEAVER_MODE=lite uv run python cli.py volumes split my_book --every 100   # или --map volumes.json
+# BOOKWEAVER_MODE=lite uv run python cli.py catchup my_book --until-chapter vol_10_chap_2495
+# BOOKWEAVER_MODE=lite uv run python cli.py identity verify my_book --max-volume 10
+# BOOKWEAVER_MODE=lite uv run python cli.py run my_book --stages summary,chars --max-chapters 2535
+# (--max-chapters задаёт общий порог от начала книги, включая уже пройденные catchup-главы)
 cd ..
 
 # 2. Запустите сервер и веб-читалку

@@ -428,8 +428,16 @@ class CharacterAnalysisPipeline:
                     changed.append(char)
             self.stats["recon_mentioned"] += len(mentioned_refs) - len(bad_refs)
             self.stats["recon_card_changed"] += len(changed)
-            logger.info(f"🗂 Карточка изменилась у {len(changed)} из {len(mentioned_refs) - len(bad_refs)}: "
-                        + "; ".join(f"{m.ref} — {m.why or '?'}" for m in recon_result.mentioned if m.card_changed))
+            changed_refs = [m for m in recon_result.mentioned if m.card_changed]
+            logger.info(
+                f"🗂 Карточка изменилась у {len(changed)} из {len(mentioned_refs) - len(bad_refs)}"
+                + (": " + ", ".join(m.ref for m in changed_refs) if changed_refs else "")
+            )
+            if changed_refs:
+                logger.debug(
+                    "🗂 Причины изменения карточек: "
+                    + "; ".join(f"{m.ref} — {m.why or '?'}" for m in changed_refs)
+                )
             known = changed
         else:
             known = [refs[r] for r in dict.fromkeys(mentioned_refs) if r in refs]
@@ -718,7 +726,8 @@ class CharacterAnalysisPipeline:
                 char = self._create_character(patch, chapter_id, book_id, taken)
                 archive.characters.append(char)
                 self.stats["created"] += 1
-                logger.info(f"✨ НОВЫЙ: {char.name} ({char.role_tier})")
+                tier_label = char.role_tier.value if hasattr(char.role_tier, "value") else char.role_tier
+                logger.info(f"✨ НОВЫЙ: {char.name} ({tier_label})")
                 continue
 
             if char.id in update_ids:
@@ -776,7 +785,7 @@ class CharacterAnalysisPipeline:
                 continue
             if kind == "description":
                 self.stats["alias_description_skipped"] += 1
-                logger.info(f"   - '{text_}' для '{name}' не алиас: описание (титул/роль)")
+                logger.debug(f"Пропущен алиас-описание для '{name}': '{text_}' (перенесён в status-факт)")
                 if self._facts_mode() and char is not None and chapter_id is not None:
                     self._add_role_status_fact(char, text_, chapter_id)
                 continue

@@ -406,7 +406,9 @@ class IdentityVerifierPipeline:
             for link in todo:
                 persona = chars[link.persona_id]
                 true_char = chars[link.true_id]
-                logger.info(f"🔎 RAG-верификация [{str(link.id)[:8]}]: {persona.name} <-> {true_char.name} ({link.relation})")
+                short_id = str(link.id)[:8]
+                logger.info(f"🔎 RAG-верификация [{short_id}]: {persona.name} ({link.relation})")
+                logger.debug(f"🔎 RAG-верификация [{short_id}]: {persona.name} <-> {true_char.name} ({link.relation})")
                 outcome = verify_link(llm, toolbox, persona, true_char, link, max_steps=max_steps)
                 counts["checked"] += 1
 

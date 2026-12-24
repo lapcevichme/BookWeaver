@@ -51,6 +51,7 @@ CATCHUP_STATE = "catchup"
 DEFAULT_BATCH_MAX_WORDS = 18_000
 DEFAULT_BATCH_MAX_CHAPTERS = 25
 SLEEPING_SUMMARY_CHARS = 100
+MAX_ACTIVE_STATE_FACTS_PER_CHAR = 25
 
 _ROLE_WEIGHTS: Dict[str, int] = {
     "background": 0,
@@ -561,21 +562,28 @@ class FastCatchupPipeline:
         entries: List[Dict[str, Any]] = []
         for c in archive.characters:
             tier = c.role_tier.value if hasattr(c.role_tier, "value") else str(c.role_tier or "")
-            is_full = tier in ("protagonist", "major") or _is_mentioned_in_text(c, text_lower)
+            is_mentioned = _is_mentioned_in_text(c, text_lower)
+            is_full = tier in ("protagonist", "major") or is_mentioned
             if is_full:
-                state_facts = [
-                    {"id": f["id"], "fact": f["fact"], "kind": f["kind"]}
-                    for f in (c.facts or [])
-                    if f.get("kind") in FACT_KINDS_STATE and not f.get("until")
-                ]
                 entry: Dict[str, Any] = {
                     "name": c.name,
                     "role_tier": tier,
                     "aliases": c.aliases or [],
                     "card": c.description or "",
                 }
-                if state_facts:
-                    entry["state_facts"] = state_facts
+                # state_facts нужны модели только для закрытия/обновления статусов персонажей,
+                # реально присутствующих в текущем батче; ограничиваем хвостом последних N,
+                # чтобы контекст не раздувался линейно на книгах в 2000–3000+ глав.
+                if is_mentioned:
+                    state_facts = [
+                        {"id": f["id"], "fact": f["fact"], "kind": f["kind"]}
+                        for f in (c.facts or [])
+                        if f.get("kind") in FACT_KINDS_STATE and not f.get("until")
+                    ]
+                    if len(state_facts) > MAX_ACTIVE_STATE_FACTS_PER_CHAR:
+                        state_facts = state_facts[-MAX_ACTIVE_STATE_FACTS_PER_CHAR:]
+                    if state_facts:
+                        entry["state_facts"] = state_facts
             else:
                 entry = {
                     "name": c.name,

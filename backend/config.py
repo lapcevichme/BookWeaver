@@ -54,12 +54,12 @@ IS_READ_ONLY = os.environ.get("BOOKWEAVER_READ_ONLY", "false").strip().lower() i
 SERVER_PORT = int(os.environ.get("SERVER_PORT", 8000))
 
 # LLM Settings Defaults
-# Проверенная конфигурация (ноябрь 2026): DeepSeek V4.1 Flash через OpenRouter, провайдер DeepInfra fp8.
+# Проверенная конфигурация (декабрь 2026): DeepSeek V4.1 Flash 1214 через OpenRouter, провайдер Morph fp8.
 # Замеры и обоснование — docs/experiments/. Настройки в output/system.db переопределяют эти значения.
 _LLM_PROVIDER_DEFAULT = os.environ.get("LLM_PROVIDER", "openrouter")  # openrouter / google
-_FAST_MODEL_NAME_DEFAULT = os.environ.get("FAST_MODEL_NAME", "deepseek/deepseek-v4.1-flash-1017")
-_POWERFUL_MODEL_NAME_DEFAULT = os.environ.get("POWERFUL_MODEL_NAME", "deepseek/deepseek-v4.1-flash-1017")
-_OPENROUTER_PROVIDER_ORDER_DEFAULT = os.environ.get("OPENROUTER_PROVIDER_ORDER", "deepinfra/fp8")  # flex в 2-3 раза медленнее
+_FAST_MODEL_NAME_DEFAULT = os.environ.get("FAST_MODEL_NAME", "deepseek/deepseek-v4.1-flash-1214")
+_POWERFUL_MODEL_NAME_DEFAULT = os.environ.get("POWERFUL_MODEL_NAME", "deepseek/deepseek-v4.1-flash-1214")
+_OPENROUTER_PROVIDER_ORDER_DEFAULT = os.environ.get("OPENROUTER_PROVIDER_ORDER", "morph/fp8,together/spot,parasail/fp8")
 _OPENROUTER_ALLOW_FALLBACKS_DEFAULT = os.environ.get("OPENROUTER_ALLOW_FALLBACKS", "true").lower() in ("true", "1", "yes")
 _OPENROUTER_REASONING_EFFORT_DEFAULT = os.environ.get("OPENROUTER_REASONING_EFFORT", "")
 # emotion_analysis без reasoning: -42% стоимости без потери качества (2026-11-06_reasoning-by-stage.md);

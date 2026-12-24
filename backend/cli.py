@@ -928,7 +928,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("run", parents=[common], help="этапы анализа: summary, chars, scenario, speakers")
     p.add_argument("book")
     p.add_argument("--stages", default="summary,chars,scenario,speakers", help="через запятую (по умолчанию все)")
-    p.add_argument("--max-chapters", type=int, default=None, help="обработать только первые N глав")
+    p.add_argument("--max-chapters", type=int, default=None, help="обработать главы с начала книги до N-й включительно (включая уже готовые и catchup-главы)")
     p.add_argument("--force", action="store_true",
                    help="переделать сценарии готовых глав с нуля (у озвученных аудио отвяжется от реплик)")
     p.set_defaults(func=cmd_run)
