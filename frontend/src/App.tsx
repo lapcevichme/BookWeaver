@@ -1,5 +1,6 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { MotionConfig } from 'motion/react';
+import { AuthGate } from './features/auth/AuthGate';
 import { BookLayout, useBookContext } from './features/book/BookLayout';
 import { CharacterDetailPage } from './features/codex/CharacterDetailPage';
 import { CharactersPage } from './features/codex/CharactersPage';
@@ -27,19 +28,21 @@ export function App() {
     <MotionConfig reducedMotion="user">
       <ThemeProvider>
         <I18nProvider>
-          <BrowserRouter>
-            <Routes>
-              <Route path="/" element={<LibraryPage />} />
-              <Route path="/books/:bookId" element={<BookLayout />}>
-                <Route index element={<BookIndexRedirect />} />
-                <Route path="read/:chapterId" element={<ReaderPage />} />
-                <Route path="characters" element={<CharactersPage />} />
-                <Route path="characters/:charId" element={<CharacterDetailPage />} />
-                <Route path="recap" element={<RecapPage />} />
-              </Route>
-              <Route path="*" element={<Navigate to="/" replace />} />
-            </Routes>
-          </BrowserRouter>
+          <AuthGate>
+            <BrowserRouter>
+              <Routes>
+                <Route path="/" element={<LibraryPage />} />
+                <Route path="/books/:bookId" element={<BookLayout />}>
+                  <Route index element={<BookIndexRedirect />} />
+                  <Route path="read/:chapterId" element={<ReaderPage />} />
+                  <Route path="characters" element={<CharactersPage />} />
+                  <Route path="characters/:charId" element={<CharacterDetailPage />} />
+                  <Route path="recap" element={<RecapPage />} />
+                </Route>
+                <Route path="*" element={<Navigate to="/" replace />} />
+              </Routes>
+            </BrowserRouter>
+          </AuthGate>
         </I18nProvider>
       </ThemeProvider>
     </MotionConfig>

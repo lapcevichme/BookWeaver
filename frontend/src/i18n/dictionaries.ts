@@ -151,6 +151,15 @@ export const dictionaries: Record<Locale, Dictionary> = {
       noSummaryYet: 'Пересказ для этой главы ещё не сгенерирован.',
       completedVolume: 'Том завершён',
     },
+    auth: {
+      title: 'Приватная библиотека',
+      subtitle: 'Введите пароль доступа — браузер запомнит вход на 90 дней.',
+      passwordPlaceholder: 'Пароль…',
+      submit: 'Войти',
+      submitting: 'Проверяем…',
+      invalidPassword: 'Неверный пароль. Попробуйте ещё раз.',
+      networkError: 'Не удалось связаться с сервером.',
+    },
   },
   en: {
     app: {
@@ -301,6 +310,15 @@ export const dictionaries: Record<Locale, Dictionary> = {
       hideSynopsis: 'Hide synopsis',
       noSummaryYet: 'No summary generated for this chapter yet.',
       completedVolume: 'Volume completed',
+    },
+    auth: {
+      title: 'Private Library',
+      subtitle: 'Enter the access password — your browser will stay signed in for 90 days.',
+      passwordPlaceholder: 'Password…',
+      submit: 'Sign in',
+      submitting: 'Checking…',
+      invalidPassword: 'Invalid password. Please try again.',
+      networkError: 'Could not reach the server.',
     },
   },
 };

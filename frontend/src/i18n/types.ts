@@ -135,4 +135,13 @@ export interface Dictionary {
     noSummaryYet: string;
     completedVolume: string;
   };
+  auth: {
+    title: string;
+    subtitle: string;
+    passwordPlaceholder: string;
+    submit: string;
+    submitting: string;
+    invalidPassword: string;
+    networkError: string;
+  };
 }

@@ -12,7 +12,7 @@ from fastapi.responses import JSONResponse
 
 import config
 from api import state
-from api import tasks, projects, library, ai_tasks
+from api import auth, tasks, projects, library, ai_tasks
 from api.mobile import mobile_api_router
 from api.models import ServerStateEnum
 from core.task_queue import init_tasks_db, worker, TaskType
@@ -103,8 +103,26 @@ def create_app() -> FastAPI:
     )
 
     @app.middleware("http")
+    async def access_auth_guard(request: Request, call_next):
+        password = auth.get_access_password()
+        if password and request.method != "OPTIONS":
+            path = request.url.path
+            if path not in ("/", "/health") and not path.startswith("/api/v1/auth/"):
+                token = request.cookies.get(auth.COOKIE_NAME)
+                if not auth.verify_session_token(token, password):
+                    return JSONResponse(
+                        status_code=401,
+                        content={"detail": "Authentication required."},
+                    )
+        return await call_next(request)
+
+    @app.middleware("http")
     async def read_only_guard(request: Request, call_next):
-        if config.IS_READ_ONLY and request.method not in ("GET", "HEAD", "OPTIONS"):
+        if (
+            config.IS_READ_ONLY
+            and request.method not in ("GET", "HEAD", "OPTIONS")
+            and not request.url.path.startswith("/api/v1/auth/")
+        ):
             return JSONResponse(
                 status_code=403,
                 content={"detail": "Server is running in read-only demo mode."},
@@ -112,6 +130,7 @@ def create_app() -> FastAPI:
         return await call_next(request)
 
     # Роутеры
+    app.include_router(auth.router)
     app.include_router(tasks.router)
     app.include_router(projects.router)
     app.include_router(library.router)
