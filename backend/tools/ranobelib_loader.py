@@ -4,12 +4,14 @@ import json
 import logging
 import random
 import re
+import threading
 import time
 import uuid
 import hashlib
 from pathlib import Path
 from typing import Optional, Dict, Any, List, Tuple
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from urllib.parse import parse_qs, urlparse
 
 import requests
 from requests.adapters import HTTPAdapter
@@ -51,8 +53,54 @@ API_TIMEOUT = (3.0, 15.0)
 MEDIA_TIMEOUT = (5.0, 30.0)
 
 MAX_RETRIES = 5
-DELAY_BASE = 1.8
-DELAY_JITTER = 0.9
+DELAY_BASE = 0.35
+DELAY_JITTER = 0.15
+DELAY_MAX = 2.0
+DEFAULT_WORKERS = 3
+
+
+class _AdaptiveRateLimiter:
+    """Потокобезопасный rate-limiter с адаптивным замедлением на 429 для всех воркеров."""
+
+    def __init__(self, base_delay: float = DELAY_BASE, jitter: float = DELAY_JITTER, max_delay: float = DELAY_MAX):
+        self.base_delay = max(0.0, base_delay)
+        self.jitter = max(0.0, jitter)
+        self.max_delay = max(self.base_delay, max_delay)
+        self.current_delay = self.base_delay
+        self._next_allowed = 0.0
+        self._last_429_at = 0.0
+        self._ok_streak = 0
+        self._lock = threading.Lock()
+
+    def wait(self) -> None:
+        with self._lock:
+            now = time.monotonic()
+            scheduled = max(now, self._next_allowed)
+            step = self.current_delay + (random.uniform(0.0, self.jitter) if self.jitter > 0 else 0.0)
+            self._next_allowed = scheduled + step
+            sleep_for = scheduled - now
+        if sleep_for > 0:
+            time.sleep(sleep_for)
+
+    def on_success(self) -> None:
+        with self._lock:
+            self._ok_streak += 1
+            if self._ok_streak >= 10 and self.current_delay > self.base_delay:
+                self.current_delay = max(self.base_delay, self.current_delay * 0.85)
+                self._ok_streak = 0
+
+    def on_rate_limited(self, retry_after: Optional[float] = None) -> float:
+        with self._lock:
+            now = time.monotonic()
+            self._ok_streak = 0
+            # Если соседний поток уже обработал этот же залп 429 (<3с назад), не разгоняем delay повторно.
+            if now - self._last_429_at >= 3.0:
+                self.current_delay = min(self.max_delay, max(self.current_delay * 1.4, 0.75))
+                self._last_429_at = now
+            cooldown = retry_after if (retry_after is not None and retry_after > 0) else max(8.0, self.current_delay * 6.0)
+            cooldown = min(cooldown, 30.0)
+            self._next_allowed = max(self._next_allowed, now + cooldown)
+            return max(0.5, self._next_allowed - now)
 
 DEFAULT_USER_AGENT = (
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
@@ -81,7 +129,13 @@ class RanobeLibLoader:
     Класс для загрузки ранобэ с ranobelib.me в формат txt или epub.
     """
 
-    def __init__(self, debug_requests: bool = False, verify_ssl: bool = True):
+    def __init__(
+        self,
+        debug_requests: bool = False,
+        verify_ssl: bool = True,
+        delay: float = DELAY_BASE,
+        workers: int = DEFAULT_WORKERS,
+    ):
         self.api_url = getattr(config, 'RANOBELIB_API_BASE_URL', 'https://api.lib.social/api/manga')
         self.img_url = getattr(config, 'RANOBELIB_IMAGE_BASE_URL', 'https://cover.imglib.info')
         self.headers = getattr(config, 'RANOBELIB_HEADERS', {}).copy()
@@ -94,24 +148,37 @@ class RanobeLibLoader:
 
         self.debug_requests = debug_requests
         self.verify_ssl = verify_ssl
+        self.workers = max(1, workers)
+        self.rate_limiter = _AdaptiveRateLimiter(base_delay=delay)
+        self._thread_local = threading.local()
 
         self.max_image_width = 1200
         self.image_quality = 75
 
-        self.session = requests.Session()
-        self.session.headers.update(self.headers)
+        self.session = self._create_session()
+        logger.info(f"RanobeLibLoader инициализирован (workers={self.workers}, delay={delay:.2f}s).")
 
+    def _create_session(self) -> requests.Session:
+        sess = requests.Session()
+        sess.headers.update(self.headers)
+        # 429 обрабатываем сами через общий _AdaptiveRateLimiter, чтобы тормозили все потоки сразу.
         retries = Retry(
             total=MAX_RETRIES,
-            backoff_factor=DELAY_BASE,
-            status_forcelist=[429, 500, 502, 503, 504],
-            allowed_methods=["GET", "POST"]
+            backoff_factor=1.0,
+            status_forcelist=[500, 502, 503, 504],
+            allowed_methods=["GET", "POST"],
         )
-        adapter = HTTPAdapter(max_retries=retries)
-        self.session.mount("http://", adapter)
-        self.session.mount("https://", adapter)
+        adapter = HTTPAdapter(max_retries=retries, pool_connections=self.workers + 2, pool_maxsize=self.workers + 2)
+        sess.mount("http://", adapter)
+        sess.mount("https://", adapter)
+        return sess
 
-        logger.info("RanobeLibLoader инициализирован.")
+    def _get_session(self) -> requests.Session:
+        sess = getattr(self._thread_local, "session", None)
+        if sess is None:
+            sess = self._create_session()
+            self._thread_local.session = sess
+        return sess
 
     def _reset_state(self):
         self.epub_book = None
@@ -143,8 +210,16 @@ class RanobeLibLoader:
             except json.JSONDecodeError:
                 print("Response Text (first 1000 chars):", response.text[:1000])
 
-    def run(self, url: str, output_dir: Optional[Path] = None, download_images: bool = False,
-            max_volume: Optional[int] = None, output_format: str = "txt"):
+    def run(
+        self,
+        url: str,
+        output_dir: Optional[Path] = None,
+        download_images: bool = False,
+        max_volume: Optional[int] = None,
+        max_chapters: Optional[int] = None,
+        branch_id: Optional[int] = None,
+        output_format: str = "txt",
+    ):
 
         self._reset_state()
         self.output_format = output_format.lower()
@@ -153,7 +228,7 @@ class RanobeLibLoader:
             logger.error("Невозможно создать EPUB: ebooklib не установлен")
             return
 
-        full_id, numeric_id = self._extract_ids(url)
+        full_id, numeric_id, url_bid = self._extract_ids(url)
         if not full_id:
             logger.error(f"Некорректный URL: {url}")
             return
@@ -163,9 +238,10 @@ class RanobeLibLoader:
             return
 
         branches = self._fetch_branches(numeric_id)
-        branch_id = self._select_best_branch(branches)
+        preferred_bid = branch_id if branch_id is not None else url_bid
+        selected_branch_id = self._select_best_branch(branches, preferred_bid=preferred_bid)
 
-        if not branch_id:
+        if not selected_branch_id:
             logger.error("Не удалось определить ветку перевода.")
             return
 
@@ -194,9 +270,22 @@ class RanobeLibLoader:
             logger.warning("Главы не найдены.")
             return
 
-        if max_volume:
-            chapters = [c for c in chapters if int(c.get('volume', 0)) <= max_volume]
+        # Фильтруем главы по выбранной ветке, если API вернул список branches у глав.
+        branch_filtered = [
+            c for c in chapters
+            if not c.get('branches')
+            or any(b.get('branch_id') == selected_branch_id for b in c.get('branches', []))
+        ]
+        if branch_filtered:
+            chapters = branch_filtered
+
+        if max_volume is not None:
+            chapters = [c for c in chapters if int(float(c.get('volume', 0))) <= max_volume]
             logger.info(f"Фильтр включен: загрузка до {max_volume} тома.")
+
+        if max_chapters is not None and max_chapters > 0:
+            chapters = chapters[:max_chapters]
+            logger.info(f"Фильтр включен: первые {len(chapters)} глав.")
 
         total = len(chapters)
         logger.info(f"Найдено глав для загрузки: {total}")
@@ -204,42 +293,85 @@ class RanobeLibLoader:
         if self.output_format == "epub":
             self._init_epub_book(manga_info, url, cover_filename, save_dir)
 
-        if TQDM_AVAILABLE:
-            chapter_iterator = tqdm(chapters, desc="Скачивание", unit="гл",
-                                    bar_format="{l_bar}{bar}| {n_fmt}/{total_fmt} [{elapsed}<{remaining}]")
-        else:
-            chapter_iterator = chapters
+        # Этап 1: параллельно докачиваем недостающие главы в локальный JSON-кэш.
+        to_fetch: List[Tuple[str, str, Path]] = []
+        for ch in chapters:
+            vol = str(ch.get('volume', '1'))
+            num = str(ch.get('number', '0'))
+            ch_name = ch.get('name', '').strip()
+            safe_ch_name = re.sub(r'[<>:"/\\|?*]', '_', ch_name[:80]) if ch_name else f"ch_{num.replace('.', '_')}"
+            if self.output_format == "txt":
+                vol_path = save_dir / f"vol_{vol.zfill(2)}"
+                file_path = vol_path / f"{num.replace('.', '_')} — {safe_ch_name}.txt"
+                if file_path.exists() and file_path.stat().st_size > 0:
+                    continue
+            cache_file = self.chapters_cache_dir / f"v{vol}_c{num}_b{selected_branch_id}.json"
+            legacy_cache = self.chapters_cache_dir / f"v{vol}_c{num}.json"
+            if cache_file.exists() or legacy_cache.exists():
+                continue
+            to_fetch.append((vol, num, cache_file))
 
-        with ThreadPoolExecutor(max_workers=5) as executor:
-            for i, ch in enumerate(chapter_iterator):
-                vol = ch.get('volume', '1')
-                num = ch.get('number', '0')
+        if to_fetch:
+            logger.info(f"Скачивание {len(to_fetch)} глав(ы) из API (кэш: {total - len(to_fetch)}, workers={self.workers})...")
+
+            def _fetch_one(item: Tuple[str, str, Path]) -> Tuple[str, str, bool]:
+                v, n, cpath = item
+                self.rate_limiter.wait()
+                data = self._fetch_chapter_content(full_id, v, n, selected_branch_id)
+                if data:
+                    cpath.write_text(json.dumps(data, ensure_ascii=False), encoding='utf-8')
+                    return v, n, True
+                return v, n, False
+
+            pbar = (
+                tqdm(total=len(to_fetch), desc="Скачивание", unit="гл",
+                     bar_format="{l_bar}{bar}| {n_fmt}/{total_fmt} [{elapsed}<{remaining}]")
+                if TQDM_AVAILABLE else None
+            )
+            fetched_ok = 0
+            with ThreadPoolExecutor(max_workers=self.workers) as fetch_pool:
+                futures = [fetch_pool.submit(_fetch_one, item) for item in to_fetch]
+                for idx, fut in enumerate(as_completed(futures), 1):
+                    v, n, ok = fut.result()
+                    if ok:
+                        fetched_ok += 1
+                    else:
+                        logger.warning(f"Пустой контент: Том {v} Глава {n}")
+                    if pbar is not None:
+                        pbar.update(1)
+                        pbar.set_postfix_str(f"v{v} c{n} | {self.rate_limiter.current_delay:.2f}s")
+                    elif idx == 1 or idx % 25 == 0 or idx == len(to_fetch):
+                        logger.info(f"--> Скачано {idx}/{len(to_fetch)} (ok={fetched_ok}, delay={self.rate_limiter.current_delay:.2f}s)")
+            if pbar is not None:
+                pbar.close()
+
+        # Этап 2: последовательно собираем txt / epub из кэша в точном порядке глав.
+        with ThreadPoolExecutor(max_workers=5) as img_executor:
+            for i, ch in enumerate(chapters):
+                vol = str(ch.get('volume', '1'))
+                num = str(ch.get('number', '0'))
                 ch_name = ch.get('name', '').strip()
 
                 ch_display = f"Том {vol} Глава {num}"
                 if ch_name:
                     ch_display += f" - {ch_name}"
 
-                if TQDM_AVAILABLE:
-                    short_display = (ch_display[:40] + '..') if len(ch_display) > 40 else ch_display
-                    chapter_iterator.set_postfix_str(short_display)
-                elif i == 0 or (i + 1) % 5 == 0 or i == total - 1:
-                    logger.info(f"--> Обработка: {ch_display} ({i + 1}/{total})")
-
                 try:
                     safe_ch_name = re.sub(r'[<>:"/\\|?*]', '_',
                                           ch_name[:80]) if ch_name else f"ch_{num.replace('.', '_')}"
 
                     if self.output_format == "txt":
-                        vol_path = save_dir / f"vol_{str(vol).zfill(2)}"
+                        vol_path = save_dir / f"vol_{vol.zfill(2)}"
                         file_path = vol_path / f"{num.replace('.', '_')} — {safe_ch_name}.txt"
                         if file_path.exists() and file_path.stat().st_size > 0:
                             continue
                         vol_path.mkdir(exist_ok=True)
 
-                    cache_file = self.chapters_cache_dir / f"v{vol}_c{num}.json"
-                    data = None
+                    cache_file = self.chapters_cache_dir / f"v{vol}_c{num}_b{selected_branch_id}.json"
+                    if not cache_file.exists():
+                        cache_file = self.chapters_cache_dir / f"v{vol}_c{num}.json"
 
+                    data = None
                     if cache_file.exists():
                         try:
                             data = json.loads(cache_file.read_text(encoding='utf-8'))
@@ -247,20 +379,14 @@ class RanobeLibLoader:
                             pass
 
                     if not data:
-                        data = self._fetch_chapter_content(full_id, vol, num, branch_id)
-                        if data:
-                            cache_file.write_text(json.dumps(data, ensure_ascii=False), encoding='utf-8')
-                            time.sleep(DELAY_BASE + random.uniform(0, DELAY_JITTER))
-
-                    if not data:
-                        logger.warning(f"Пустой контент: Том {vol} Глава {num}")
+                        logger.warning(f"Пропуск главы без кэша: Том {vol} Глава {num}")
                         continue
 
                     text = self._parse_content_node(data.get('content'), data.get('attachments', []), download_images)
-                    chapter_url = f"https://ranobelib.me/ru/{manga_info.get('slug_url') or full_id}/read/v{vol}/c{num}?bid={branch_id}"
+                    chapter_url = f"https://ranobelib.me/ru/{manga_info.get('slug_url') or full_id}/read/v{vol}/c{num}?bid={selected_branch_id}"
 
                     if self.output_format == "epub":
-                        self._add_chapter_to_epub(text, vol, num, ch_display, chapter_url, executor)
+                        self._add_chapter_to_epub(text, vol, num, ch_display, chapter_url, img_executor)
                     else:
                         content_to_write = f"{ranobe_title}\n{ch_display}\n\n{text}"
                         file_path.write_text(content_to_write, encoding='utf-8')
@@ -275,30 +401,52 @@ class RanobeLibLoader:
 
     def _make_request(self, method: str, url: str, is_media: bool = False, **kwargs) -> Optional[requests.Response]:
         timeout = MEDIA_TIMEOUT if is_media else API_TIMEOUT
-        try:
-            response = self.session.request(
-                method, url, verify=self.verify_ssl, timeout=timeout, **kwargs
-            )
-            self._debug_log_request(method, url, response, **kwargs)
-            response.raise_for_status()
-            return response
-        except requests.exceptions.RequestException as e:
-            self._debug_log_request(method, url, getattr(e, 'response', None), **kwargs)
-            logger.error(f"Ошибка сети [{method} {url}]: {e}")
-            return None
+        sess = self._get_session()
+        for attempt in range(1, MAX_RETRIES + 1):
+            try:
+                response = sess.request(
+                    method, url, verify=self.verify_ssl, timeout=timeout, **kwargs
+                )
+                self._debug_log_request(method, url, response, **kwargs)
+                if response.status_code == 429:
+                    retry_after_raw = response.headers.get("Retry-After")
+                    retry_after = float(retry_after_raw) if retry_after_raw and retry_after_raw.isdigit() else None
+                    cooldown = self.rate_limiter.on_rate_limited(retry_after)
+                    logger.warning(
+                        f"⏳ 429 Too Many Requests [{url}] (попытка {attempt}/{MAX_RETRIES}) — пауза {cooldown:.1f}s"
+                    )
+                    time.sleep(cooldown)
+                    continue
+                response.raise_for_status()
+                self.rate_limiter.on_success()
+                return response
+            except requests.exceptions.RequestException as e:
+                self._debug_log_request(method, url, getattr(e, 'response', None), **kwargs)
+                if attempt < MAX_RETRIES:
+                    time.sleep(1.5 * attempt)
+                    continue
+                logger.error(f"Ошибка сети [{method} {url}]: {e}")
+                return None
+        return None
 
-    def _extract_ids(self, url: str) -> Tuple[Optional[str], Optional[str]]:
+    def _extract_ids(self, url: str) -> Tuple[Optional[str], Optional[str], Optional[int]]:
+        parsed = urlparse(url)
+        bid_values = parse_qs(parsed.query).get("bid")
+        url_bid: Optional[int] = None
+        if bid_values and bid_values[0].isdigit():
+            url_bid = int(bid_values[0])
+
         match = re.search(r'ranobelib\.me/(?:ru/book/)?((\d+)--[\w\-]+)', url)
         if match:
-            return match.group(1), match.group(2)
+            return match.group(1), match.group(2), url_bid
 
         match_simple = re.search(r'ranobelib\.me/(?:ru/book/)?([\w\-]+)', url)
         if match_simple:
             full_id = match_simple.group(1)
             numeric_id_match = re.match(r'^\d+', full_id)
             numeric_id = numeric_id_match.group(0) if numeric_id_match else None
-            return full_id, numeric_id
-        return None, None
+            return full_id, numeric_id, url_bid
+        return None, None, url_bid
 
     def _fetch_ranobe_data(self, full_id: str) -> Optional[Dict]:
         url = f"{self.api_url}/manga/{full_id}"
@@ -319,10 +467,20 @@ class RanobeLibLoader:
         resp = self._make_request("GET", url)
         return resp.json().get('data', []) if resp else []
 
-    def _select_best_branch(self, branches: List[Dict]) -> Optional[int]:
+    def _select_best_branch(self, branches: List[Dict], preferred_bid: Optional[int] = None) -> Optional[int]:
         if not branches:
-            return None
-        selected = branches[0]
+            return preferred_bid
+        selected = None
+        if preferred_bid is not None:
+            for b in branches:
+                if b.get('id') == preferred_bid:
+                    selected = b
+                    break
+            if selected is None:
+                logger.warning(f"Ветка bid={preferred_bid} не найдена в списке веток, используем её напрямую.")
+                return preferred_bid
+        if selected is None:
+            selected = branches[0]
         team_name = selected['teams'][0].get('name') if selected.get('teams') else "Unknown"
         logger.info(f"Выбрана команда: {team_name} (ID: {selected.get('id')})")
         return selected.get('id')
@@ -351,7 +509,13 @@ class RanobeLibLoader:
         return resp.json().get('data', {}) if resp else None
 
     def _parse_content_node(self, content_node: Any, attachments: List[Dict], include_images: bool) -> str:
-        if not isinstance(content_node, dict): return ""
+        if isinstance(content_node, str):
+            if EBOOKLIB_AVAILABLE:
+                soup = BeautifulSoup(content_node, "html.parser")
+                return re.sub(r'\n{3,}', '\n\n', soup.get_text("\n")).strip()
+            return re.sub(r'<[^>]+>', '', content_node).strip()
+        if not isinstance(content_node, dict):
+            return ""
 
         image_map = {}
         for att in attachments:
@@ -463,9 +627,18 @@ class RanobeLibLoader:
             logger.warning(f"Не удалось скачать обложку: {e}")
             return None
 
+    def _extract_summary(self, raw_summary: Any) -> str:
+        if isinstance(raw_summary, str):
+            return raw_summary.strip()
+        if isinstance(raw_summary, dict):
+            return self._parse_content_node(raw_summary, [], include_images=False)
+        return ""
+
     def _save_metadata(self, folder_path: Path, manga_info: Dict, source_url: str, cover_filename: Optional[str]):
-        authors = [p.get('name', '').strip() for p in manga_info.get('authors', []) if p.get('name')]
-        artists = [p.get('name', '').strip() for p in manga_info.get('artists', []) if p.get('name')]
+        authors = [p.get('name', '').strip() for p in (manga_info.get('authors') or []) if p.get('name')]
+        artists = [p.get('name', '').strip() for p in (manga_info.get('artists') or []) if p.get('name')]
+        franchises = manga_info.get('franchise') or []
+        first_franchise = franchises[0].get('name') if franchises and isinstance(franchises[0], dict) else None
 
         meta = {
             "title": self._format_label(manga_info),
@@ -474,23 +647,23 @@ class RanobeLibLoader:
             "alternative_titles": manga_info.get('otherNames', []),
             "author": ", ".join(authors) if authors else "Unknown",
             "artist": ", ".join(artists) if artists else "Unknown",
-            "description": manga_info.get('summary', '').strip(),
+            "description": self._extract_summary(manga_info.get('summary')),
             "source_url": source_url,
-            "type": manga_info.get('type', {}).get('label'),
-            "status": manga_info.get('status', {}).get('label'),
-            "scanlate_status": manga_info.get('scanlateStatus', {}).get('label'),
+            "type": (manga_info.get('type') or {}).get('label'),
+            "status": (manga_info.get('status') or {}).get('label'),
+            "scanlate_status": (manga_info.get('scanlateStatus') or {}).get('label'),
             "year": manga_info.get('releaseDate'),
             "release_date_string": manga_info.get('releaseDateString'),
-            "chapters_uploaded": manga_info.get('items_count', {}).get('uploaded'),
-            "franchise": manga_info.get('franchise', [{}])[0].get('name'),
-            "genres": [g.get('name') for g in manga_info.get('genres', [])],
-            "tags": [t.get('name') for t in manga_info.get('tags', [])],
-            "age_restriction": manga_info.get('ageRestriction', {}).get('label'),
-            "publishers": [p.get('name') for p in manga_info.get('publisher', [])],
+            "chapters_uploaded": (manga_info.get('items_count') or {}).get('uploaded'),
+            "franchise": first_franchise,
+            "genres": [g.get('name') for g in (manga_info.get('genres') or []) if isinstance(g, dict)],
+            "tags": [t.get('name') for t in (manga_info.get('tags') or []) if isinstance(t, dict)],
+            "age_restriction": (manga_info.get('ageRestriction') or {}).get('label'),
+            "publishers": [p.get('name') for p in (manga_info.get('publisher') or []) if isinstance(p, dict)],
             "cover_image": cover_filename,
             "language": "ru",
-            "rating": manga_info.get('rating', {}).get('average'),
-            "views": manga_info.get('views', {}).get('total')
+            "rating": (manga_info.get('rating') or {}).get('average'),
+            "views": (manga_info.get('views') or {}).get('total')
         }
 
         meta = {k: v for k, v in meta.items() if v is not None}
@@ -691,10 +864,14 @@ if __name__ == "__main__":
     setup_logging()
 
     parser = argparse.ArgumentParser(description="RanobeLib downloader (txt / epub)")
-    parser.add_argument("url", nargs="?", help="URL тайтла")
+    parser.add_argument("url", nargs="?", help="URL тайтла (поддерживается ?bid=...)")
     parser.add_argument("--format", choices=["txt", "epub"], default="txt")
     parser.add_argument("--images", action="store_true", help="Скачивать иллюстрации и встраивать их прямо в EPUB")
     parser.add_argument("--max-volume", type=int)
+    parser.add_argument("--max-chapters", type=int, default=None, help="Ограничить загрузку первыми N главами (удобно для теста)")
+    parser.add_argument("--bid", type=int, default=None, help="ID ветки перевода (переопределяет ?bid= из URL)")
+    parser.add_argument("--workers", type=int, default=DEFAULT_WORKERS, help=f"Количество потоков загрузки глав (по умолчанию {DEFAULT_WORKERS})")
+    parser.add_argument("--delay", type=float, default=DELAY_BASE, help=f"Базовая пауза между запросами в секундах (по умолчанию {DELAY_BASE})")
     parser.add_argument("--debug", "--debug-requests", action="store_true", help="Показывать все запросы и ответы")
     parser.add_argument("--insecure", action="store_true",
                         help="Отключить проверку SSL сертификатов (полезно при проблемах с провайдером)")
@@ -711,12 +888,16 @@ if __name__ == "__main__":
         print("--- RanobeLib Pipeline Loader ---")
         loader = RanobeLibLoader(
             debug_requests=args.debug,
-            verify_ssl=not args.insecure
+            verify_ssl=not args.insecure,
+            delay=args.delay,
+            workers=args.workers,
         )
 
         loader.run(
             url=args.url,
             download_images=args.images,
             max_volume=args.max_volume,
+            max_chapters=args.max_chapters,
+            branch_id=args.bid,
             output_format=args.format
         )
