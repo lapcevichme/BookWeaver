@@ -49,4 +49,20 @@ describe('formatting helpers', () => {
       { type: 'paragraph', text: 'Второй абзац.' },
     ]);
   });
+
+  it('skips leading book title even when bookTitle has a parenthetical suffix like (LN)', () => {
+    const raw = [
+      'Монолог фармацевта',
+      'Том 5 Глава 5 - Если нет хлеба',
+      '',
+      'Первый настоящий абзац.',
+    ].join('\n');
+
+    const blocks = parseChapterBlocks(
+      raw,
+      'Глава 5 — Если нет хлеба',
+      'Монолог фармацевта (LN)',
+    );
+    expect(blocks).toEqual([{ type: 'paragraph', text: 'Первый настоящий абзац.' }]);
+  });
 });

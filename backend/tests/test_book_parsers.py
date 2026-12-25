@@ -61,6 +61,20 @@ class TestFolderParserHiddenDirs(unittest.TestCase):
             self.assertIn(1, volumes)
             self.assertIn("1", volumes[1])
 
+    def test_parses_underscore_fractional_chapters(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            vol = root / "vol_01"
+            vol.mkdir()
+            (vol / "0 — Иллюстрации.txt").write_text("Картинки", encoding="utf-8")
+            (vol / "0_1 — Аннотация.txt").write_text("Аннотация", encoding="utf-8")
+            (vol / "1_5 — Экстра.txt").write_text("Экстра", encoding="utf-8")
+
+            volumes, _meta, _cover, _images = FolderParser().parse(root)
+            self.assertEqual(set(volumes[1].keys()), {"0", "0.1", "1.5"})
+            self.assertEqual(volumes[1]["0"], "Картинки")
+            self.assertEqual(volumes[1]["0.1"], "Аннотация")
+
 
 class TestRanobeLibLoaderImages(unittest.TestCase):
     def test_image_only_chapter_returns_empty_without_images(self) -> None:

@@ -95,16 +95,20 @@ export function parseChapterBlocks(
   const blocks: ChapterBlock[] = [];
   const normalizedHeader = headerTitle ? cleanChapterTitle(headerTitle).toLowerCase() : '';
   const normalizedBookTitle = bookTitle ? bookTitle.trim().toLowerCase() : '';
+  const strippedBookTitle = normalizedBookTitle.replace(/\s*\([^)]*\)\s*$/, '').trim();
 
   for (let i = 0; i < lines.length; i++) {
     const trimmed = lines[i].trim();
     if (!trimmed) continue;
 
     // Skip duplicated book title / "Том X Глава Y - ..." lines injected by raw text loaders at the very start
-    if (blocks.length === 0 && i < 3) {
+    if (blocks.length === 0 && i < 4) {
       const lower = trimmed.toLowerCase();
+      const lowerStripped = lower.replace(/\s*\([^)]*\)\s*$/, '').trim();
       if (
-        (normalizedBookTitle && lower === normalizedBookTitle) ||
+        (normalizedBookTitle &&
+          (lower === normalizedBookTitle ||
+            (strippedBookTitle.length >= 4 && lowerStripped === strippedBookTitle))) ||
         DUPLICATE_CHAPTER_LINE_RE.test(trimmed)
       ) {
         continue;

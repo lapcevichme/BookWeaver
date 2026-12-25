@@ -270,13 +270,13 @@ class ZipParser(BookParser):
 
                 if vol_part and chap_part:
                     v_match = re.search(r'vol_(\d+)', vol_part)
-                    c_match = re.search(r'chapter_(\d+(?:\.\d+)?)', chap_part)
+                    c_match = re.search(r'chapter_(\d+(?:[._]\d+)?)', chap_part)
                     if not c_match:
-                        c_match = re.search(r'(\d+(?:\.\d+)?)', chap_part)
+                        c_match = re.search(r'(\d+(?:[._]\d+)?)', chap_part)
 
                     if v_match and c_match:
                         vol = int(v_match.group(1))
-                        chap_str = c_match.group(1)
+                        chap_str = c_match.group(1).replace('_', '.')
                         chap = str(int(chap_str)) if '.' not in chap_str else chap_str
 
                         text = zf.read(name).decode('utf-8', errors='replace')
@@ -324,13 +324,13 @@ class FolderParser(BookParser):
                 continue
 
             v_match = re.search(r'vol_(\d+)', vol_part)
-            c_match = re.search(r'chapter_(\d+(?:\.\d+)?)', p.name)
+            c_match = re.search(r'chapter_(\d+(?:[._]\d+)?)', p.name)
             if not c_match:
-                c_match = re.search(r'(\d+(?:\.\d+)?)', p.name)
+                c_match = re.search(r'(\d+(?:[._]\d+)?)', p.name)
 
             if v_match and c_match:
                 vol = int(v_match.group(1))
-                chap_str = c_match.group(1)
+                chap_str = c_match.group(1).replace('_', '.')
                 chap = str(int(chap_str)) if '.' not in chap_str else chap_str
 
                 text = p.read_text(encoding='utf-8', errors='replace')
