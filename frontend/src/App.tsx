@@ -1,4 +1,5 @@
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { useEffect } from 'react';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { MotionConfig } from 'motion/react';
 import { AuthGate } from './features/auth/AuthGate';
 import { BookLayout, useBookContext } from './features/book/BookLayout';
@@ -9,6 +10,15 @@ import { ReaderPage } from './features/reader/ReaderPage';
 import { RecapPage } from './features/recap/RecapPage';
 import { ThemeProvider } from './hooks/useTheme';
 import { I18nProvider } from './i18n/I18nContext';
+
+function ScrollToTop() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    if (pathname.includes('/read/')) return;
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }, [pathname]);
+  return null;
+}
 
 function BookIndexRedirect() {
   const { bookId, activeChapter } = useBookContext();
@@ -30,6 +40,7 @@ export function App() {
         <I18nProvider>
           <AuthGate>
             <BrowserRouter>
+              <ScrollToTop />
               <Routes>
                 <Route path="/" element={<LibraryPage />} />
                 <Route path="/books/:bookId" element={<BookLayout />}>
