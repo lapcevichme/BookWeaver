@@ -168,9 +168,11 @@ export function ChapterStepper({
                   ? `${t.bookmark.volumeShort} ${activeChapter.volume_num} · ${t.bookmark.chapterShort} ${formatChapterNumber(activeChapter.chapter_num)}`
                   : t.bookmark.pickChapter}
               </span>
-              <span className="block truncate text-xs text-on-surface-variant">
-                {activeCleanTitle || '\u00A0'}
-              </span>
+              {activeCleanTitle && (
+                <span className="block truncate text-xs text-on-surface-variant">
+                  {activeCleanTitle}
+                </span>
+              )}
             </span>
           </span>
           <ChevronDown

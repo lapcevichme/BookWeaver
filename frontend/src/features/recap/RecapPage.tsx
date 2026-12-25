@@ -124,7 +124,7 @@ export function RecapPage() {
         >
           {/* Compact quick-jump strip when there are many volumes */}
           {volumeGroups.length > 3 && (
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+            <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-1">
               {volumeGroups.map((g) => (
                 <motion.button
                   key={g.volumeNum}

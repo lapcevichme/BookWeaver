@@ -234,7 +234,7 @@ export function CharactersPage() {
           )}
         </div>
 
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+        <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto py-0.5">
           {changedCount > 0 && (
             <motion.button
               type="button"

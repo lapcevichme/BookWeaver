@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { ChapterStepper } from '../../components/ChapterStepper';
+import { HorizontalChipRail } from '../../components/HorizontalChipRail';
 import { M3ShapeBadge } from '../../components/M3Shapes';
 import { useCodex } from '../../hooks/useCodex';
 import { useDelayedLoading } from '../../hooks/useDelayedLoading';
@@ -388,19 +389,18 @@ export function ReaderPage() {
               codex.isStale ? 'opacity-50' : 'opacity-100'
             }`}
           >
-            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 sm:flex-nowrap sm:overflow-x-auto">
-              <span className="hidden sm:inline-flex shrink-0 mr-1 items-center gap-1.5 whitespace-nowrap text-xs font-bold uppercase tracking-wider text-on-surface-variant">
-                <Users className="h-3.5 w-3.5 text-primary" />
-                <span>{t.reader.inThisChapter}:</span>
-              </span>
+            <span className="hidden sm:inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs font-bold uppercase tracking-wider text-on-surface-variant">
+              <Users className="h-3.5 w-3.5 text-primary" />
+              <span>{t.reader.inThisChapter}:</span>
+            </span>
 
+            <HorizontalChipRail>
               {featuredCharacters.map((char) => {
                 const isNew = codex.deltaMap[char.id]?.isNew;
                 return (
                   <motion.button
                     key={char.id}
                     type="button"
-                    whileHover={{ scale: 1.04 }}
                     whileTap={{ scale: 0.95 }}
                     onClick={() => setSheetCharId(char.id)}
                     className={`m3-color-transition inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-xs font-bold ${
@@ -414,13 +414,13 @@ export function ReaderPage() {
                   </motion.button>
                 );
               })}
-            </div>
+            </HorizontalChipRail>
 
             <Link
               to={`/books/${encodedBook}/characters${asOfQuery}`}
               className="shrink-0 self-end whitespace-nowrap text-xs font-bold text-primary hover:underline sm:self-center"
             >
-              {t.reader.openCodex} ({codex.characters.length}) →
+              {t.reader.openCodex} ({codex.characters.length})
             </Link>
           </div>
         </div>
