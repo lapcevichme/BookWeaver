@@ -83,7 +83,7 @@ async def get_characters_as_of(
             description=v.description,
             description_from=v.description_from,
             first_chapter=v.first_chapter,
-            role_tier=_enum_str(v.character.role_tier),
+            role_tier=v.role_tier,
             entity_type=_enum_str(v.character.entity_type),
             gender=_enum_str(v.character.gender),
             voice_base=v.character.voice_base,

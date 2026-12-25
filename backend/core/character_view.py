@@ -40,6 +40,119 @@ class CharacterAsOf:
     chapter_mentions: Dict[str, str] = field(default_factory=dict)
     aliases: List[str] = field(default_factory=list)  # только те, что читатель знает к этой главе
     reveals: List[IdentityRevealView] = field(default_factory=list)  # связи личностей, раскрытые к этой главе
+    role_tier: str = "minor"                 # динамическая важность на момент as_of (без спойлеров)
+
+
+_ROLE_WINDOW_CHAPTERS = 25
+
+
+def _facts_count_as_of(char: Character, order: Dict[str, int], limit: int) -> int:
+    count = 0
+    for f in char.facts or []:
+        ch = f.get("chapter") if isinstance(f, dict) else getattr(f, "chapter", None)
+        if ch is None or (ch in order and order[ch] <= limit):
+            count += 1
+    return count
+
+
+def _peak_in_window(sorted_indices: List[int], window: int) -> int:
+    """Максимум появлений в любом скользящем окне шириной `window` глав (O(M))."""
+    if not sorted_indices:
+        return 0
+    best = 0
+    left = 0
+    for right, pos in enumerate(sorted_indices):
+        while pos - sorted_indices[left] >= window:
+            left += 1
+        span = right - left + 1
+        if span > best:
+            best = span
+    return best
+
+
+def _classify_role_tier(
+    mentions: int,
+    max_mentions: int,
+    total_chapters: int,
+    recent_mentions: int,
+    recent_window: int,
+    peak_mentions: int,
+    peak_window: int,
+    facts_count: int,
+) -> str:
+    global_share = mentions / max(total_chapters, 1)
+    rel_mentions = mentions / max(max_mentions, 1)
+    recent_share = recent_mentions / max(recent_window, 1)
+    peak_share = peak_mentions / max(peak_window, 1)
+
+    if (
+        total_chapters >= 3
+        and mentions >= 3
+        and rel_mentions >= 0.72
+        and (global_share >= 0.35 or mentions >= 10)
+    ):
+        return "protagonist"
+
+    is_global_pillar = mentions >= 3 and (
+        rel_mentions >= 0.25
+        or global_share >= 0.15
+        or (mentions >= 12 and global_share >= 0.08)
+    )
+    is_active_arc_core = recent_mentions >= 5 and recent_share >= 0.35
+    is_lore_heavy_figure = (
+        mentions >= 3
+        and facts_count >= 10
+        and (recent_mentions >= 1 or global_share >= 0.05)
+    )
+    if is_global_pillar or is_active_arc_core or is_lore_heavy_figure:
+        return "major"
+
+    is_past_arc_core = peak_mentions >= 4 and peak_share >= 0.25
+    is_recurring_secondary = (
+        mentions >= 3
+        or (mentions >= 2 and facts_count >= 2)
+        or facts_count >= 4
+    )
+    if is_past_arc_core or is_recurring_secondary:
+        return "minor"
+
+    return "background"
+
+
+def _assign_role_tiers(views: List[CharacterAsOf], order: Dict[str, int], limit: int) -> None:
+    """Вычисляет и проставляет спойлер-безопасный `role_tier` всем персонажам на срезе `as_of`."""
+    if not views:
+        return
+    passed_positions = sorted(pos for pos in order.values() if pos <= limit)
+    total_chapters = max(len(passed_positions), 1)
+    pos_to_dense = {pos: idx for idx, pos in enumerate(passed_positions)}
+
+    window = min(total_chapters, _ROLE_WINDOW_CHAPTERS)
+    recent_start = total_chapters - window
+
+    metrics: List[tuple[CharacterAsOf, List[int], int]] = []
+    max_mentions = 1
+    for view in views:
+        known = _known_chapters(view.character, order, limit)
+        dense_indices = [pos_to_dense[order[ch]] for ch in known if order[ch] in pos_to_dense]
+        if len(dense_indices) > max_mentions:
+            max_mentions = len(dense_indices)
+        metrics.append((view, dense_indices, _facts_count_as_of(view.character, order, limit)))
+
+    for view, dense_indices, facts_count in metrics:
+        mentions = len(dense_indices)
+        recent_mentions = sum(1 for idx in dense_indices if idx >= recent_start)
+        peak_mentions = _peak_in_window(dense_indices, window)
+        view.role_tier = _classify_role_tier(
+            mentions=mentions,
+            max_mentions=max_mentions,
+            total_chapters=total_chapters,
+            recent_mentions=recent_mentions,
+            recent_window=window,
+            peak_mentions=peak_mentions,
+            peak_window=window,
+            facts_count=facts_count,
+        )
 
 
 def _known_chapters(char: Character, order: Dict[str, int], limit: int) -> List[str]:
@@ -157,5 +270,7 @@ def characters_as_of(chars: Iterable[Character], order: Dict[str, int], as_of: s
     if as_of not in order:
         raise KeyError(f"Глава '{as_of}' не найдена в книге.")
     chars_list = list(chars)
-    return [v for v in (character_as_of(c, order, as_of, identity_links=identity_links, all_characters=chars_list)
-                        for c in chars_list) if v is not None]
+    views = [v for v in (character_as_of(c, order, as_of, identity_links=identity_links, all_characters=chars_list)
+                         for c in chars_list) if v is not None]
+    _assign_role_tiers(views, order, order[as_of])
+    return views

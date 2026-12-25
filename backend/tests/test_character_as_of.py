@@ -209,5 +209,109 @@ class TestMobileCharactersAsOf(unittest.TestCase):
         self.assertEqual(res_full["reveals"][0]["other_character_name"], "Маомао")
 
 
+class TestDynamicRoleTierAsOf(unittest.TestCase):
+    def _make_chapters(self, count: int):
+        return [
+            Chapter(
+                id=f"vol_1_chap_{i}",
+                book_id="b",
+                volume_num=1,
+                chapter_num=float(i),
+                order_index=i - 1,
+            )
+            for i in range(1, count + 1)
+        ]
+
+    def _mentions(self, indices) -> dict[str, str]:
+        return {f"vol_1_chap_{i}": f"Событие в гл. {i}" for i in indices}
+
+    def test_no_future_spoiler_from_db_role_tier(self):
+        order = chapter_order(self._make_chapters(50))
+        hero = Character(
+            book_id="b",
+            name="ГГ",
+            role_tier="protagonist",
+            chapter_mentions=self._mentions(range(1, 51)),
+        )
+        # В БД уже помечен как major (из-за глав 30..50), но к 10-й главе мелькнул 1 раз
+        future_major = Character(
+            book_id="b",
+            name="Будущий важный",
+            role_tier="major",
+            chapter_mentions=self._mentions([2, *range(30, 51)]),
+        )
+
+        views_10 = {v.name: v for v in characters_as_of([hero, future_major], order, "vol_1_chap_10")}
+        self.assertEqual(views_10["ГГ"].role_tier, "protagonist")
+        self.assertEqual(views_10["Будущий важный"].role_tier, "background")
+
+        views_50 = {v.name: v for v in characters_as_of([hero, future_major], order, "vol_1_chap_50")}
+        self.assertEqual(views_50["Будущий важный"].role_tier, "major")
+
+    def test_arc_hero_dies_and_1000_chapters_pass(self):
+        order = chapter_order(self._make_chapters(1020))
+        mc = Character(
+            book_id="b",
+            name="Санни",
+            chapter_mentions=self._mentions(range(1, 1021)),
+        )
+        # 20 глав был в центре событий (1..20), потом погиб и 1000 глав не упоминался
+        arc_hero = Character(
+            book_id="b",
+            name="Герой первой арки",
+            chapter_mentions=self._mentions(range(1, 21)),
+        )
+        # Нед Старк: 20 глав в центре + его регулярно вспоминают ещё ~100 раз за 1000 глав
+        ned_stark = Character(
+            book_id="b",
+            name="Нед Старк",
+            chapter_mentions=self._mentions(list(range(1, 21)) + list(range(30, 1021, 10))),
+        )
+        # Текущий герой арки (активен в последних 15 главах)
+        current_arc = Character(
+            book_id="b",
+            name="Герой текущей арки",
+            chapter_mentions=self._mentions(range(1006, 1021)),
+        )
+        # Разовый прохожий
+        guard = Character(
+            book_id="b",
+            name="Стражник",
+            chapter_mentions=self._mentions([5]),
+        )
+
+        chars = [mc, arc_hero, ned_stark, current_arc, guard]
+
+        # На 20-й главе герой первой арки — на пике (protagonist/major)
+        views_20 = {v.name: v for v in characters_as_of(chars, order, "vol_1_chap_20")}
+        self.assertIn(views_20["Герой первой арки"].role_tier, ("protagonist", "major"))
+
+        # Через 1000 глав: герой забытой арки стал minor (не background и не забивает major),
+        # Нед Старк и герой текущей арки — major, стражник — background
+        views_1020 = {v.name: v for v in characters_as_of(chars, order, "vol_1_chap_1020")}
+        self.assertEqual(views_1020["Санни"].role_tier, "protagonist")
+        self.assertEqual(views_1020["Герой первой арки"].role_tier, "minor")
+        self.assertEqual(views_1020["Нед Старк"].role_tier, "major")
+        self.assertEqual(views_1020["Герой текущей арки"].role_tier, "major")
+        self.assertEqual(views_1020["Стражник"].role_tier, "background")
+
+    def test_shadow_lore_heavy_figure_is_major(self):
+        order = chapter_order(self._make_chapters(60))
+        mc = Character(
+            book_id="b",
+            name="ГГ",
+            chapter_mentions=self._mentions(range(1, 61)),
+        )
+        emperor = Character(
+            book_id="b",
+            name="Император",
+            chapter_mentions=self._mentions([5, 25, 50]),
+            facts=[{"chapter": f"vol_1_chap_{i}", "fact": f"Факт {i}"} for i in range(1, 13)],
+        )
+
+        views = {v.name: v for v in characters_as_of([mc, emperor], order, "vol_1_chap_60")}
+        self.assertEqual(views["Император"].role_tier, "major")
+
+
 if __name__ == "__main__":
     unittest.main()
