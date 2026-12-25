@@ -143,7 +143,12 @@ export interface Dictionary {
   auth: {
     title: string;
     subtitle: string;
+    brandTagline: string;
+    passwordLabel: string;
     passwordPlaceholder: string;
+    showPassword: string;
+    hidePassword: string;
+    sessionHint: string;
     submit: string;
     submitting: string;
     invalidPassword: string;

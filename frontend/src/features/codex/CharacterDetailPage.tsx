@@ -315,49 +315,6 @@ export function CharacterDetailPage() {
         >
           {activeTab === 'overview' && (
             <div className="space-y-6">
-              {character.reveals.length > 0 && (
-                <div className="space-y-3 rounded-[24px] bg-tertiary-container p-4 text-on-tertiary-container sm:p-5">
-                  <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider">
-                    <Eye className="h-4 w-4" />
-                    <span>{t.codex.revealsTitle}</span>
-                  </div>
-                  <div className="space-y-2.5">
-                    {character.reveals.map((reveal) => (
-                      <div
-                        key={reveal.link_id}
-                        className="flex flex-col justify-between gap-3 rounded-2xl bg-surface-container-lowest/90 p-3.5 text-on-surface sm:flex-row sm:items-center"
-                      >
-                        <div className="space-y-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-sm font-bold">{reveal.other_character_name}</span>
-                            <span className="rounded-full bg-tertiary-container px-2.5 py-0.5 text-[11px] font-bold text-on-tertiary-container">
-                              {t.codex.relations[reveal.relation] ?? reveal.relation}
-                            </span>
-                            {reveal.revealed_in && (
-                              <span className="font-mono text-xs text-on-surface-variant">
-                                {t.codex.revealedIn} {fmtChapter(reveal.revealed_in)}
-                              </span>
-                            )}
-                          </div>
-                          {reveal.evidence && (
-                            <p className="text-xs leading-relaxed text-on-surface-variant">
-                              {reveal.evidence}
-                            </p>
-                          )}
-                        </div>
-                        <Link
-                          to={`/books/${encodedBook}/characters/${encodeURIComponent(reveal.other_character_id)}${asOfQuery}`}
-                          className="inline-flex h-9 shrink-0 items-center gap-1 rounded-full bg-tertiary px-3.5 text-xs font-bold text-on-tertiary"
-                        >
-                          <span>{reveal.other_character_name}</span>
-                          <ArrowUpRight className="h-3.5 w-3.5" />
-                        </Link>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
               <div className="space-y-2.5">
                 <div className="font-mono text-xs font-semibold uppercase tracking-wider text-primary">
                   {t.codex.descriptionAsOf}{' '}
@@ -371,6 +328,46 @@ export function CharacterDetailPage() {
                   <p className="text-sm text-on-surface-variant">{t.codex.noDescription}</p>
                 )}
               </div>
+
+              {character.reveals.length > 0 && (
+                <div className="space-y-3 rounded-[24px] bg-tertiary-container p-4 text-on-tertiary-container sm:p-5">
+                  <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider">
+                    <Eye className="h-4 w-4" />
+                    <span>{t.codex.revealsTitle}</span>
+                  </div>
+                  <div className="space-y-2.5">
+                    {character.reveals.map((reveal) => (
+                      <Link
+                        key={reveal.link_id}
+                        to={`/books/${encodedBook}/characters/${encodeURIComponent(reveal.other_character_id)}${asOfQuery}`}
+                        className="m3-color-transition group flex items-center justify-between gap-3 rounded-2xl bg-surface-container-lowest/90 p-3.5 text-on-surface hover:bg-surface-container-lowest"
+                      >
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-sm font-bold group-hover:text-primary">
+                              {reveal.other_character_name}
+                            </span>
+                            <span className="rounded-full bg-tertiary-container px-2.5 py-0.5 text-[11px] font-bold text-on-tertiary-container">
+                              {t.codex.relations[reveal.relation] ?? reveal.relation}
+                            </span>
+                          </div>
+                          {reveal.revealed_in && (
+                            <div className="font-mono text-xs text-on-surface-variant">
+                              {t.codex.revealedIn} {fmtChapter(reveal.revealed_in)}
+                            </div>
+                          )}
+                        </div>
+                        <span
+                          aria-hidden="true"
+                          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-tertiary text-on-tertiary transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+                        >
+                          <ArrowUpRight className="h-4 w-4" />
+                        </span>
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 

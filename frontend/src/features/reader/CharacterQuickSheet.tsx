@@ -210,6 +210,12 @@ export function CharacterQuickSheet({
                 </div>
               )}
 
+              {character.description && (
+                <p className="text-sm leading-relaxed text-on-surface whitespace-pre-line break-words">
+                  {character.description}
+                </p>
+              )}
+
               {character.reveals.length > 0 && (
                 <div className="space-y-2 rounded-2xl bg-tertiary-container p-3.5 text-on-tertiary-container">
                   <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider">
@@ -228,12 +234,6 @@ export function CharacterQuickSheet({
                     </button>
                   ))}
                 </div>
-              )}
-
-              {character.description && (
-                <p className="text-sm leading-relaxed text-on-surface whitespace-pre-line break-words">
-                  {character.description}
-                </p>
               )}
 
               {latestFacts.length > 0 && (

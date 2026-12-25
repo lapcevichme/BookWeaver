@@ -294,10 +294,12 @@ export function BookLayout() {
                 onClick={() => setQuickSearchOpen(true)}
                 aria-label={t.quickSearch.triggerLabel}
                 title={`${t.quickSearch.triggerLabel} (Ctrl+K)`}
-                className="m3-color-transition inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full bg-surface-container-high px-2.5 text-xs font-bold text-on-surface hover:bg-primary-container hover:text-on-primary-container"
+                className="m3-color-transition inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full bg-surface-container-high px-2.5 text-xs font-bold text-on-surface hover:bg-primary-container hover:text-on-primary-container lg:px-3"
               >
-                <Search className="h-4 w-4" />
-                <span className="hidden lg:inline font-mono text-[11px] opacity-70">Ctrl K</span>
+                <Search className="h-4 w-4 shrink-0" />
+                <kbd className="hidden whitespace-nowrap font-mono text-[11px] opacity-70 lg:inline">
+                  Ctrl K
+                </kbd>
               </motion.button>
               <ThemeControls />
             </div>
