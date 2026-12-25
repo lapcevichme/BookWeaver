@@ -135,27 +135,57 @@ export function CharactersPage() {
   const codex = useCodex(bookId, activeChapter?.id ?? null, prevChapter?.id ?? null);
   const showSkeleton = useDelayedLoading(codex.loading && codex.characters.length === 0);
   const [query, setQuery] = useState('');
-  const [roleFilter, setRoleFilter] = useState<RoleFilter>('all');
-  const [onlyChanged, setOnlyChanged] = useState(false);
+  const [activeFilter, setActiveFilter] = useState<'in_chapter' | RoleFilter>('in_chapter');
 
-  const filtered = useMemo(
-    () =>
-      filterAndSortCharacters(codex.characters, {
-        query,
-        roleFilter,
-        onlyChanged,
-        deltaMap: codex.deltaMap,
-      }),
-    [codex.characters, codex.deltaMap, query, roleFilter, onlyChanged],
-  );
+  const chapterOrderMap = useMemo(() => {
+    const map = new Map<string, number>();
+    bookDetails.chapters.forEach((ch, idx) => map.set(ch.id, idx));
+    return map;
+  }, [bookDetails.chapters]);
+
+  const recentChapterIds = useMemo(() => {
+    if (!activeChapter) return [];
+    const activeIdx = chapterOrderMap.get(activeChapter.id);
+    if (activeIdx === undefined) return [activeChapter.id];
+    const start = Math.max(0, activeIdx - 4);
+    return bookDetails.chapters.slice(start, activeIdx + 1).map((c) => c.id);
+  }, [activeChapter, bookDetails.chapters, chapterOrderMap]);
 
   const changedCount = useMemo(
     () => codex.characters.filter((c) => codex.deltaMap[c.id]?.hasAnyChange).length,
     [codex.characters, codex.deltaMap],
   );
 
+  // If the current chapter has no delta entries (e.g. catchup chapter), fall back from 'in_chapter' to 'all'
+  const effectiveFilter: 'in_chapter' | RoleFilter =
+    activeFilter === 'in_chapter' && changedCount === 0 ? 'all' : activeFilter;
+  const effectiveOnlyChanged = effectiveFilter === 'in_chapter';
+  const effectiveRoleFilter: RoleFilter =
+    effectiveFilter === 'in_chapter' ? 'all' : effectiveFilter;
+
+  const filtered = useMemo(
+    () =>
+      filterAndSortCharacters(codex.characters, {
+        query,
+        roleFilter: effectiveRoleFilter,
+        onlyChanged: effectiveOnlyChanged,
+        deltaMap: codex.deltaMap,
+        recentChapterIds,
+        chapterOrderMap,
+      }),
+    [
+      codex.characters,
+      codex.deltaMap,
+      query,
+      effectiveRoleFilter,
+      effectiveOnlyChanged,
+      recentChapterIds,
+      chapterOrderMap,
+    ],
+  );
+
   const asOfQuery = activeChapter ? `?as_of=${encodeURIComponent(activeChapter.id)}` : '';
-  const isFiltered = Boolean(query.trim() || roleFilter !== 'all' || onlyChanged);
+  const isFiltered = Boolean(query.trim() || effectiveFilter !== 'all');
 
   return (
     <div className="space-y-6">
@@ -183,8 +213,8 @@ export function CharactersPage() {
       </div>
 
       {/* Search & Expressive Filter Chips */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="relative w-full sm:max-w-xs">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="relative w-full shrink-0 lg:max-w-xs">
           <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-on-surface-variant" />
           <input
             type="text"
@@ -204,15 +234,15 @@ export function CharactersPage() {
           )}
         </div>
 
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
           {changedCount > 0 && (
             <motion.button
               type="button"
               whileTap={{ scale: 0.94, borderRadius: '10px' }}
               transition={M3_SPRINGS.spatial.fast}
-              onClick={() => setOnlyChanged((prev) => !prev)}
-              className={`m3-color-transition inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-xs font-bold ${
-                onlyChanged
+              onClick={() => setActiveFilter('in_chapter')}
+              className={`m3-color-transition inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-xs font-bold ${
+                effectiveFilter === 'in_chapter'
                   ? 'bg-tertiary text-on-tertiary'
                   : 'bg-tertiary-container text-on-tertiary-container'
               }`}
@@ -224,7 +254,7 @@ export function CharactersPage() {
           )}
 
           {ROLE_FILTERS.map((role) => {
-            const active = roleFilter === role;
+            const active = effectiveFilter === role;
             const label = role === 'all' ? t.codex.filterAll : t.codex.roles[role];
             return (
               <motion.button
@@ -232,8 +262,8 @@ export function CharactersPage() {
                 type="button"
                 whileTap={{ scale: 0.94, borderRadius: '10px' }}
                 transition={M3_SPRINGS.spatial.fast}
-                onClick={() => setRoleFilter(role)}
-                className={`m3-color-transition h-9 cursor-pointer rounded-full px-3.5 text-xs font-bold ${
+                onClick={() => setActiveFilter(role)}
+                className={`m3-color-transition h-9 shrink-0 cursor-pointer whitespace-nowrap rounded-full px-3.5 text-xs font-bold ${
                   active
                     ? 'bg-primary text-on-primary'
                     : 'bg-surface-container-high text-on-surface-variant hover:bg-surface-container-highest'

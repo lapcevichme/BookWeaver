@@ -81,12 +81,23 @@ def init_manifest(
                 if not existing_chap:
                     # Читаем текст главы для базы
                     raw_text = path.read_text("utf-8")
-                    
-                    # Пытаемся извлечь заголовок из первой строки, если там Markdown-заголовок
+
+                    # Извлекаем заголовок: либо Markdown "# ...", либо 2-строчная шапка ranobelib_loader
+                    # ("<Название книги>\nТом X Глава Y - <Название>\n\n...") с очисткой дубля из raw_text.
                     chapter_title = None
-                    first_line = raw_text.strip().split("\n")[0] if raw_text.strip() else ""
-                    if first_line.startswith("#"):
-                        chapter_title = first_line.lstrip("#").strip()
+                    lines = raw_text.splitlines()
+                    if len(lines) >= 2:
+                        header_match = re.match(
+                            r"^Том\s+\d+\s+Глава\s+[\d.]+\s*[-–—:]\s*(.+)$",
+                            lines[1].strip(),
+                        )
+                        if header_match:
+                            chapter_title = header_match.group(1).strip()
+                            raw_text = "\n".join(lines[2:]).lstrip("\n")
+                    if not chapter_title:
+                        first_line = raw_text.strip().split("\n")[0] if raw_text.strip() else ""
+                        if first_line.startswith("#"):
+                            chapter_title = first_line.lstrip("#").strip()
                     if not chapter_title:
                         chapter_title = f"Глава {chap_suffix}" + (f" (Том {vol})" if vol > 1 else "")
                     

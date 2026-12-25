@@ -211,12 +211,12 @@ export function RecapPage() {
                       animate={{ height: 'auto', opacity: 1 }}
                       exit={{ height: 0, opacity: 0 }}
                       transition={{
-                        height: M3_SPRINGS.spatial.default,
-                        opacity: M3_SPRINGS.effects.default,
+                        height: M3_SPRINGS.effects.default,
+                        opacity: M3_SPRINGS.effects.fast,
                       }}
                       className="overflow-hidden"
                     >
-                      <div className="mt-3 space-y-3">
+                      <div className="pt-3 space-y-3">
                         {/* Embedded Volume Recap inside its own volume */}
                         {group.volumeSummary && (
                           <div className="rounded-[22px] border border-primary/25 bg-primary-container/45 p-4 sm:p-5">
@@ -250,12 +250,12 @@ export function RecapPage() {
                                   animate={{ height: 'auto', opacity: 1 }}
                                   exit={{ height: 0, opacity: 0 }}
                                   transition={{
-                                    height: M3_SPRINGS.spatial.default,
-                                    opacity: M3_SPRINGS.effects.default,
+                                    height: M3_SPRINGS.effects.default,
+                                    opacity: M3_SPRINGS.effects.fast,
                                   }}
                                   className="overflow-hidden"
                                 >
-                                  <p className="mt-2.5 text-sm leading-relaxed text-on-surface whitespace-pre-line">
+                                  <p className="pt-2.5 text-sm leading-relaxed text-on-surface whitespace-pre-line">
                                     {group.volumeSummary}
                                   </p>
                                 </motion.div>
@@ -300,10 +300,10 @@ export function RecapPage() {
                                 <div className="pt-1">
                                   <motion.button
                                     type="button"
-                                    whileTap={{ scale: 0.95, borderRadius: '10px' }}
+                                    whileTap={{ scale: 0.96, borderRadius: '10px' }}
                                     transition={M3_SPRINGS.spatial.fast}
                                     onClick={() => toggleSynopsis(chapter.chapter_id)}
-                                    className="m3-color-transition inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full bg-surface-container-high px-3.5 text-xs font-bold text-on-surface hover:bg-secondary-container hover:text-on-secondary-container"
+                                    className="m3-color-transition inline-flex h-9 min-w-[168px] cursor-pointer items-center justify-between gap-2 rounded-full bg-surface-container-high px-3.5 text-xs font-bold text-on-surface hover:bg-secondary-container hover:text-on-secondary-container"
                                   >
                                     <span>
                                       {isExpanded ? t.recap.hideSynopsis : t.recap.showSynopsis}
@@ -323,13 +323,15 @@ export function RecapPage() {
                                         animate={{ height: 'auto', opacity: 1 }}
                                         exit={{ height: 0, opacity: 0 }}
                                         transition={{
-                                          height: M3_SPRINGS.spatial.default,
-                                          opacity: M3_SPRINGS.effects.default,
+                                          height: M3_SPRINGS.effects.default,
+                                          opacity: M3_SPRINGS.effects.fast,
                                         }}
                                         className="overflow-hidden"
                                       >
-                                        <div className="mt-3 border-t border-outline-variant/40 pt-3 text-sm leading-relaxed text-on-surface whitespace-pre-line">
-                                          {chapter.synopsis}
+                                        <div className="pt-3">
+                                          <div className="border-t border-outline-variant/40 pt-3 text-sm leading-relaxed text-on-surface whitespace-pre-line">
+                                            {chapter.synopsis}
+                                          </div>
                                         </div>
                                       </motion.div>
                                     )}

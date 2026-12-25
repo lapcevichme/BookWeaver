@@ -201,7 +201,6 @@ export function LibraryPage() {
             <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">
               {t.app.libraryTitle}
             </h1>
-            <p className="max-w-xl text-sm text-on-surface-variant">{t.app.librarySubtitle}</p>
           </div>
 
           <div className="relative w-full sm:w-72">
@@ -267,70 +266,68 @@ export function LibraryPage() {
               <motion.section
                 initial={{ opacity: 0, y: 14 }}
                 animate={{ opacity: 1, y: 0 }}
+                whileHover={{ y: -2 }}
+                whileTap={{ scale: 0.99 }}
                 transition={{ y: M3_SPRINGS.spatial.default, opacity: M3_SPRINGS.effects.default }}
-                className="relative overflow-hidden rounded-[36px] bg-primary-container p-6 text-on-primary-container sm:p-8"
               >
-                {/* Playful background M3 Expressive shapes */}
-                <M3ShapeBadge
-                  variant="cookie9"
-                  interactive={false}
-                  className="pointer-events-none absolute -right-10 -top-10 h-44 w-44 text-primary/15 sm:h-56 sm:w-56"
-                />
-                <M3ShapeBadge
-                  variant="clover4"
-                  interactive={false}
-                  className="pointer-events-none absolute -bottom-10 right-24 hidden h-32 w-32 text-tertiary/20 sm:block"
-                />
+                <Link
+                  to={featuredHref}
+                  className="group relative block overflow-hidden rounded-[36px] bg-primary-container p-6 text-on-primary-container transition-shadow hover:shadow-md sm:p-8"
+                >
+                  {/* Playful background M3 Expressive shapes */}
+                  <M3ShapeBadge
+                    variant="cookie9"
+                    interactive={false}
+                    className="pointer-events-none absolute -right-10 -top-10 h-44 w-44 text-primary/15 sm:h-56 sm:w-56"
+                  />
+                  <M3ShapeBadge
+                    variant="clover4"
+                    interactive={false}
+                    className="pointer-events-none absolute -bottom-10 right-24 hidden h-32 w-32 text-tertiary/20 sm:block"
+                  />
 
-                <div className="relative z-10 flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="flex items-start gap-4 min-w-0">
-                    <M3ShapeBadge
-                      variant={pickShapeForKey(featuredBook.id)}
-                      className="h-16 w-16 shrink-0 text-primary [&_.m3-shape-fg]:text-on-primary sm:h-20 sm:w-20"
-                      contentClassName="text-2xl font-extrabold"
-                    >
-                      <BookOpen className="h-7 w-7 sm:h-8 sm:w-8" />
-                    </M3ShapeBadge>
+                  <div className="relative z-10 flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex items-start gap-4 min-w-0">
+                      <M3ShapeBadge
+                        variant={pickShapeForKey(featuredBook.id)}
+                        className="h-16 w-16 shrink-0 text-primary [&_.m3-shape-fg]:text-on-primary sm:h-20 sm:w-20"
+                        contentClassName="text-2xl font-extrabold"
+                      >
+                        <BookOpen className="h-7 w-7 sm:h-8 sm:w-8" />
+                      </M3ShapeBadge>
 
-                    <div className="min-w-0 space-y-1.5">
-                      <div className="inline-flex items-center gap-1.5 rounded-full bg-surface-container-lowest/85 px-3 py-1 text-xs font-bold text-primary">
-                        <Sparkles className="h-3.5 w-3.5" />
-                        <span>
-                          {featuredSaved
-                            ? formatSavedBookmarkLabel(
-                                featuredSaved,
-                                t.bookmark.volumeShort,
-                                t.bookmark.chapterShort,
-                              )
-                            : t.books.startReading}
-                        </span>
+                      <div className="min-w-0 space-y-1.5">
+                        <div className="inline-flex items-center gap-1.5 rounded-full bg-surface-container-lowest/85 px-3 py-1 text-xs font-bold text-primary">
+                          <Sparkles className="h-3.5 w-3.5" />
+                          <span>
+                            {featuredSaved
+                              ? formatSavedBookmarkLabel(
+                                  featuredSaved,
+                                  t.bookmark.volumeShort,
+                                  t.bookmark.chapterShort,
+                                )
+                              : t.books.startReading}
+                          </span>
+                        </div>
+                        <h2 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
+                          {featuredBook.title}
+                        </h2>
+                        <p className="text-sm opacity-85">
+                          {featuredBook.author || t.books.unknownAuthor}
+                          {featuredBook.chapters_count > 0 &&
+                            ` · ${formatChapterCount(featuredBook.chapters_count, locale)}`}
+                        </p>
                       </div>
-                      <h2 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
-                        {featuredBook.title}
-                      </h2>
-                      <p className="text-sm opacity-85">
-                        {featuredBook.author || t.books.unknownAuthor}
-                        {featuredBook.chapters_count > 0 &&
-                          ` · ${formatChapterCount(featuredBook.chapters_count, locale)}`}
-                      </p>
+                    </div>
+
+                    <div className="shrink-0">
+                      <span className="inline-flex h-12 w-full sm:w-auto items-center justify-center gap-2 rounded-full bg-primary px-6 text-sm font-bold text-on-primary shadow-sm transition-transform duration-150 group-hover:scale-[1.03]">
+                        <span>{featuredSaved ? t.books.continueReading : t.books.startReading}</span>
+                        <ArrowUpRight className="h-4 w-4 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                      </span>
                     </div>
                   </div>
-
-                  <motion.div
-                    whileHover={{ scale: 1.03 }}
-                    whileTap={{ scale: 0.95 }}
-                    transition={M3_SPRINGS.spatial.fast}
-                    className="shrink-0"
-                  >
-                    <Link
-                      to={featuredHref}
-                      className="inline-flex h-12 w-full sm:w-auto items-center justify-center gap-2 rounded-full bg-primary px-6 text-sm font-bold text-on-primary shadow-sm"
-                    >
-                      <span>{featuredSaved ? t.books.continueReading : t.books.startReading}</span>
-                      <ArrowUpRight className="h-4 w-4" />
-                    </Link>
-                  </motion.div>
-                </div>
+                </Link>
               </motion.section>
             )}
 

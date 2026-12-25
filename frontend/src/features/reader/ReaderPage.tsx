@@ -294,8 +294,8 @@ export function ReaderPage() {
 
   const blocks = useMemo(() => {
     if (!chapterText?.text) return [];
-    return parseChapterBlocks(chapterText.text, activeChapter?.title);
-  }, [chapterText, activeChapter?.title]);
+    return parseChapterBlocks(chapterText.text, activeChapter?.title, bookDetails.title);
+  }, [chapterText, activeChapter?.title, bookDetails.title]);
 
   const featuredCharacters = useMemo(() => {
     if (!activeChapter) return [];
@@ -384,37 +384,41 @@ export function ReaderPage() {
           </button>
 
           <div
-            className={`${mobileCastOpen ? 'mt-2.5 flex' : 'hidden'} sm:flex flex-wrap items-center gap-2`}
+            className={`${mobileCastOpen ? 'mt-2.5 flex' : 'hidden'} sm:flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3 transition-opacity duration-150 ${
+              codex.isStale ? 'opacity-50' : 'opacity-100'
+            }`}
           >
-            <span className="hidden sm:inline-flex mr-1 items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-on-surface-variant">
-              <Users className="h-3.5 w-3.5 text-primary" />
-              <span>{t.reader.inThisChapter}:</span>
-            </span>
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 sm:flex-nowrap sm:overflow-x-auto">
+              <span className="hidden sm:inline-flex shrink-0 mr-1 items-center gap-1.5 whitespace-nowrap text-xs font-bold uppercase tracking-wider text-on-surface-variant">
+                <Users className="h-3.5 w-3.5 text-primary" />
+                <span>{t.reader.inThisChapter}:</span>
+              </span>
 
-            {featuredCharacters.map((char) => {
-              const isNew = codex.deltaMap[char.id]?.isNew;
-              return (
-                <motion.button
-                  key={char.id}
-                  type="button"
-                  whileHover={{ scale: 1.04 }}
-                  whileTap={{ scale: 0.95 }}
-                  onClick={() => setSheetCharId(char.id)}
-                  className={`m3-color-transition inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-3 text-xs font-bold ${
-                    isNew
-                      ? 'bg-tertiary-container text-on-tertiary-container'
-                      : 'bg-surface-container-high text-on-surface hover:bg-primary-container hover:text-on-primary-container'
-                  }`}
-                >
-                  {isNew && <Sparkles className="h-3 w-3" />}
-                  <span>{char.name}</span>
-                </motion.button>
-              );
-            })}
+              {featuredCharacters.map((char) => {
+                const isNew = codex.deltaMap[char.id]?.isNew;
+                return (
+                  <motion.button
+                    key={char.id}
+                    type="button"
+                    whileHover={{ scale: 1.04 }}
+                    whileTap={{ scale: 0.95 }}
+                    onClick={() => setSheetCharId(char.id)}
+                    className={`m3-color-transition inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-xs font-bold ${
+                      isNew
+                        ? 'bg-tertiary-container text-on-tertiary-container'
+                        : 'bg-surface-container-high text-on-surface hover:bg-primary-container hover:text-on-primary-container'
+                    }`}
+                  >
+                    {isNew && <Sparkles className="h-3 w-3" />}
+                    <span>{char.name}</span>
+                  </motion.button>
+                );
+              })}
+            </div>
 
             <Link
               to={`/books/${encodedBook}/characters${asOfQuery}`}
-              className="ml-auto text-xs font-bold text-primary hover:underline"
+              className="shrink-0 self-end whitespace-nowrap text-xs font-bold text-primary hover:underline sm:self-center"
             >
               {t.reader.openCodex} ({codex.characters.length}) →
             </Link>

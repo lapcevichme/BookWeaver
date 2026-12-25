@@ -64,9 +64,13 @@ export function filterAndSortCharacters(
     roleFilter: RoleFilter;
     onlyChanged: boolean;
     deltaMap: Record<string, CharacterDelta>;
+    recentChapterIds?: string[];
+    chapterOrderMap?: Map<string, number>;
   },
 ): CharacterAsOf[] {
   const normalized = options.query.trim().toLowerCase();
+  const recentSet = options.recentChapterIds ? new Set(options.recentChapterIds) : null;
+  const orderMap = options.chapterOrderMap;
 
   const filtered = characters.filter((char) => {
     if (options.roleFilter !== 'all' && char.role_tier !== options.roleFilter) {
@@ -87,12 +91,46 @@ export function filterAndSortCharacters(
     return true;
   });
 
+  const getRecentScore = (char: CharacterAsOf): number => {
+    if (!recentSet || recentSet.size === 0) return 0;
+    let count = 0;
+    for (const cid of Object.keys(char.chapter_mentions)) {
+      if (recentSet.has(cid)) count += 1;
+    }
+    if (options.deltaMap[char.id]?.hasAnyChange) count += 2;
+    return count;
+  };
+
+  const getLastMentionOrder = (char: CharacterAsOf): number => {
+    if (!orderMap) return -1;
+    let maxIdx = -1;
+    for (const cid of Object.keys(char.chapter_mentions)) {
+      const idx = orderMap.get(cid);
+      if (idx !== undefined && idx > maxIdx) maxIdx = idx;
+    }
+    if (maxIdx === -1 && char.first_chapter) {
+      const idx = orderMap.get(char.first_chapter);
+      if (idx !== undefined) maxIdx = idx;
+    }
+    return maxIdx;
+  };
+
   return [...filtered].sort((a, b) => {
     const deltaA = options.deltaMap[a.id];
     const deltaB = options.deltaMap[b.id];
 
     const revealDiff = (deltaB?.newRevealsCount ?? 0) - (deltaA?.newRevealsCount ?? 0);
     if (revealDiff !== 0) return revealDiff;
+
+    if (recentSet && recentSet.size > 0) {
+      const recentDiff = getRecentScore(b) - getRecentScore(a);
+      if (recentDiff !== 0) return recentDiff;
+    }
+
+    if (orderMap) {
+      const recencyDiff = getLastMentionOrder(b) - getLastMentionOrder(a);
+      if (recencyDiff !== 0) return recencyDiff;
+    }
 
     const roleA = ROLE_WEIGHT[a.role_tier ?? 'background'] ?? 4;
     const roleB = ROLE_WEIGHT[b.role_tier ?? 'background'] ?? 4;

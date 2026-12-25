@@ -15,6 +15,9 @@ export function useCodex(
 
   const [characters, setCharacters] = useState<CharacterAsOf[]>(initialChars);
   const [prevCharacters, setPrevCharacters] = useState<CharacterAsOf[] | null>(initialPrev);
+  const [loadedChapterId, setLoadedChapterId] = useState<string | null>(
+    initialChars.length > 0 ? activeChapterId : null,
+  );
   const [loading, setLoading] = useState(
     Boolean(bookId && activeChapterId && initialChars.length === 0),
   );
@@ -24,6 +27,7 @@ export function useCodex(
     if (!bookId || !activeChapterId) {
       setCharacters([]);
       setPrevCharacters(null);
+      setLoadedChapterId(null);
       setLoading(false);
       return;
     }
@@ -33,6 +37,7 @@ export function useCodex(
     if (cachedCurrent && (!prevChapterId || cachedPrev !== null)) {
       setCharacters(cachedCurrent);
       setPrevCharacters(cachedPrev);
+      setLoadedChapterId(activeChapterId);
       setLoading(false);
       setError(null);
       return;
@@ -51,6 +56,7 @@ export function useCodex(
       .then(([currentList, prevList]) => {
         setCharacters(currentList);
         setPrevCharacters(prevList);
+        setLoadedChapterId(activeChapterId);
       })
       .catch((err: unknown) => {
         if (err instanceof DOMException && err.name === 'AbortError') return;
@@ -65,10 +71,13 @@ export function useCodex(
     return () => controller.abort();
   }, [bookId, activeChapterId, prevChapterId]);
 
+  // Compute delta against loadedChapterId so switching chapters never briefly shows mismatched deltas
   const deltaMap: Record<string, CharacterDelta> = useMemo(
-    () => computeChapterDelta(characters, prevCharacters, activeChapterId),
-    [characters, prevCharacters, activeChapterId],
+    () => computeChapterDelta(characters, prevCharacters, loadedChapterId),
+    [characters, prevCharacters, loadedChapterId],
   );
 
-  return { characters, deltaMap, loading, error };
+  const isStale = Boolean(activeChapterId && loadedChapterId !== activeChapterId);
+
+  return { characters, deltaMap, loading, isStale, error };
 }

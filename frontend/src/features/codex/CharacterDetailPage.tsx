@@ -208,9 +208,10 @@ export function CharacterDetailPage() {
 
       {/* Expressive Character Hero Header */}
       <motion.header
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ y: M3_SPRINGS.spatial.default, opacity: M3_SPRINGS.effects.default }}
+        key={`hero-${activeChapter?.id ?? 'none'}`}
+        initial={{ opacity: 0.55, y: 6 }}
+        animate={{ opacity: codex.loading || codex.isStale ? 0.6 : 1, y: 0 }}
+        transition={{ y: M3_SPRINGS.spatial.fast, opacity: M3_SPRINGS.effects.fast }}
         className="relative overflow-hidden flex flex-col gap-5 rounded-[32px] border border-outline-variant/50 bg-surface-container p-5 sm:flex-row sm:items-center sm:p-7"
       >
         <M3ShapeBadge
@@ -306,7 +307,7 @@ export function CharacterDetailPage() {
         <motion.section
           key={activeTab}
           initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
+          animate={{ opacity: codex.loading || codex.isStale ? 0.6 : 1, y: 0 }}
           exit={{ opacity: 0, y: -6 }}
           transition={{ y: M3_SPRINGS.spatial.fast, opacity: M3_SPRINGS.effects.fast }}
           className="rounded-[32px] border border-outline-variant/40 bg-surface-container-lowest p-5 sm:p-8"
@@ -403,13 +404,17 @@ export function CharacterDetailPage() {
                 <p className="text-sm text-on-surface-variant">{t.codex.noChronicle}</p>
               ) : (
                 <>
-                  <ol className="ml-2 space-y-4 border-l-2 border-outline-variant/60 pl-5">
+                  <ol className="relative ml-1 space-y-4 pl-6">
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute bottom-2 left-[5px] top-2 w-[2px] rounded-full bg-outline-variant/60"
+                    />
                     {shownMentions.map(([chapterId, summary]) => {
                       const isCurrent = chapterId === activeChapter?.id;
                       return (
                         <li key={chapterId} className="relative">
                           <span
-                            className={`absolute -left-[25px] top-1.5 h-3 w-3 rounded-full ${
+                            className={`absolute -left-6 top-1.5 h-3 w-3 rounded-full ${
                               isCurrent
                                 ? 'bg-tertiary ring-4 ring-tertiary-container'
                                 : 'bg-primary'

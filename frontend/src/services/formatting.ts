@@ -38,15 +38,23 @@ export function formatSavedBookmarkLabel(
 
 export function cleanChapterTitle(title: string | null | undefined): string {
   if (!title) return '';
-  const cleaned = title
+  const stripped = title
     .replace(/^#+\s*/, '')
+    .replace(/\s*\((?:том|vol\.?|volume)\s*\d+\)\s*$/i, '')
+    .trim();
+  const cleaned = stripped
     .replace(
       /^(?:том|vol\.?|volume)\s*\d+\s*[,·\-–—]?\s*(?:глава|гл\.?|ch\.?|chapter)\s*[\d.]+\s*[:\-–—.]*\s*/i,
       '',
     )
     .replace(/^(?:глава|гл\.?|ch\.?|chapter)\s*[\d.]+\s*[:\-–—.]*\s*/i, '')
     .trim();
-  return cleaned || title.replace(/^#+\s*/, '').trim();
+  if (cleaned) return cleaned;
+  // If title was just a placeholder like "Глава 2496 (Том 10)", return empty so the reader doesn't repeat it
+  if (/^(?:(?:том|vol\.?|volume)\s*\d+\s*[,·\-–—]?\s*)?(?:глава|гл\.?|ch\.?|chapter)\s*[\d.]+$/i.test(stripped)) {
+    return '';
+  }
+  return stripped;
 }
 
 export type ChapterBlock =
@@ -75,14 +83,33 @@ function extractFilename(rawSrc: string): string | null {
   return last && !last.includes('..') ? last : null;
 }
 
-export function parseChapterBlocks(rawText: string, headerTitle?: string | null): ChapterBlock[] {
+const DUPLICATE_CHAPTER_LINE_RE =
+  /^(?:том|vol\.?|volume)\s*\d+\s*[,·\-–—]?\s*(?:глава|гл\.?|ch\.?|chapter)\s*[\d.]+(?:\s*[:\-–—.]\s*.*)?$/i;
+
+export function parseChapterBlocks(
+  rawText: string,
+  headerTitle?: string | null,
+  bookTitle?: string | null,
+): ChapterBlock[] {
   const lines = rawText.split(/\r?\n/);
   const blocks: ChapterBlock[] = [];
   const normalizedHeader = headerTitle ? cleanChapterTitle(headerTitle).toLowerCase() : '';
+  const normalizedBookTitle = bookTitle ? bookTitle.trim().toLowerCase() : '';
 
   for (let i = 0; i < lines.length; i++) {
     const trimmed = lines[i].trim();
     if (!trimmed) continue;
+
+    // Skip duplicated book title / "Том X Глава Y - ..." lines injected by raw text loaders at the very start
+    if (blocks.length === 0 && i < 3) {
+      const lower = trimmed.toLowerCase();
+      if (
+        (normalizedBookTitle && lower === normalizedBookTitle) ||
+        DUPLICATE_CHAPTER_LINE_RE.test(trimmed)
+      ) {
+        continue;
+      }
+    }
 
     if (SCENE_BREAK_RE.test(trimmed)) {
       blocks.push({ type: 'sceneBreak' });
