@@ -146,5 +146,36 @@ class TestPlaceholderAudit(unittest.TestCase):
         self.assertNotIn("Маомао", prompt_arg)
 
 
+class TestReconRefFallback(unittest.TestCase):
+    def test_resolves_unique_short_name_and_titled_name(self):
+        lishu = Character(id=uuid4(), book_id="b", name="Лишу", aliases=["госпожа Лишу"])
+        gyokuen = Character(id=uuid4(), book_id="b", name="Ю Гёкуэн", aliases=[])
+        gyokuen_son = Character(id=uuid4(), book_id="b", name="Сын Гёкуэна", aliases=[])
+        refs = {"Лишу": lishu, "Ю Гёкуэн": gyokuen, "Сын Гёкуэна": gyokuen_son}
+
+        self.assertIs(CharacterAnalysisPipeline._resolve_recon_ref("Супруга Лишу", refs), lishu)
+        self.assertIs(CharacterAnalysisPipeline._resolve_recon_ref("Гёкуэн", refs), gyokuen)
+        self.assertIs(CharacterAnalysisPipeline._resolve_recon_ref("госпожа лишу", refs), lishu)
+
+    def test_rejects_ambiguous_ref_when_multiple_candidates_match(self):
+        lakan = Character(id=uuid4(), book_id="b", name="Лакан", aliases=["Лахан"])
+        lahan = Character(id=uuid4(), book_id="b", name="Кан Лахан", aliases=[])
+        refs = {"Лакан": lakan, "Кан Лахан": lahan}
+
+        self.assertIsNone(CharacterAnalysisPipeline._resolve_recon_ref("Лахан", refs))
+
+    def test_ignores_description_aliases(self):
+        char = Character(
+            id=uuid4(),
+            book_id="b",
+            name="Маомао",
+            aliases=["дегустатор"],
+            alias_meta={"дегустатор": {"kind": "description", "since": "vol_1_chap_6"}},
+        )
+        refs = {"Маомао": char}
+
+        self.assertIsNone(CharacterAnalysisPipeline._resolve_recon_ref("дегустатор", refs))
+
+
 if __name__ == "__main__":
     unittest.main()

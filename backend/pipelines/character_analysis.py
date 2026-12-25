@@ -414,12 +414,25 @@ class CharacterAnalysisPipeline:
             return
 
         refs = self._assign_refs(master_archive.characters)
-        bad_refs = [r for r in mentioned_refs if r not in refs]
+        resolved_map: Dict[str, Optional[Character]] = {}
+        fallback_hits = 0
+        for r in dict.fromkeys(mentioned_refs):
+            if r in refs:
+                resolved_map[r] = refs[r]
+            else:
+                fb = self._resolve_recon_ref(r, refs)
+                resolved_map[r] = fb
+                if fb is not None:
+                    fallback_hits += 1
+        if fallback_hits:
+            self.stats["recon_ref_fallback"] += fallback_hits
+
+        bad_refs = [r for r in mentioned_refs if resolved_map.get(r) is None]
         if card_mode:
             # Действие пишет разведка; в патч идут только персонажи, у которых глава меняет карточку
             changed = []
             for m in recon_result.mentioned:
-                char = refs.get(m.ref)
+                char = resolved_map.get(m.ref)
                 if not char:
                     continue
                 if m.action and m.action.strip():
@@ -428,7 +441,7 @@ class CharacterAnalysisPipeline:
                     changed.append(char)
             self.stats["recon_mentioned"] += len(mentioned_refs) - len(bad_refs)
             self.stats["recon_card_changed"] += len(changed)
-            changed_refs = [m for m in recon_result.mentioned if m.card_changed]
+            changed_refs = [m for m in recon_result.mentioned if m.card_changed and resolved_map.get(m.ref) is not None]
             logger.info(
                 f"🗂 Карточка изменилась у {len(changed)} из {len(mentioned_refs) - len(bad_refs)}"
                 + (": " + ", ".join(m.ref for m in changed_refs) if changed_refs else "")
@@ -440,7 +453,13 @@ class CharacterAnalysisPipeline:
                 )
             known = changed
         else:
-            known = [refs[r] for r in dict.fromkeys(mentioned_refs) if r in refs]
+            seen_ids: Set[str] = set()
+            known = []
+            for r in dict.fromkeys(mentioned_refs):
+                char = resolved_map.get(r)
+                if char is not None and char.id not in seen_ids:
+                    seen_ids.add(char.id)
+                    known.append(char)
         if bad_refs:
             self.stats["recon_unknown_refs"] += len(bad_refs)
             logger.warning(f"Recon вернул неизвестные ref: {bad_refs}")
@@ -501,6 +520,50 @@ class CharacterAnalysisPipeline:
                 ref = f"c{i}"
             refs[ref] = char
         return refs
+
+    @staticmethod
+    def _resolve_recon_ref(raw_ref: str, refs: Dict[str, Character]) -> Optional[Character]:
+        """Безопасный fallback-резолв ref из Recon: срабатывает только при единственном кандидате."""
+        norm = " ".join((raw_ref or "").strip().lower().split())
+        if not norm:
+            return None
+
+        exact_ci = [c for k, c in refs.items() if " ".join(k.strip().lower().split()) == norm]
+        if len(exact_ci) == 1:
+            return exact_ci[0]
+        if len(exact_ci) > 1:
+            return None
+
+        norm_tokens = norm.split()
+        norm_last = norm_tokens[-1]
+        candidates: Dict[str, Character] = {}
+
+        for char in refs.values():
+            char_key = str(char.id)
+            char_name = " ".join((char.name or "").strip().lower().split())
+            name_tokens = char_name.split()
+            alias_meta = char.alias_meta or {}
+            personal_aliases = [
+                " ".join(a.strip().lower().split())
+                for a in (char.aliases or [])
+                if a and a.strip() and (alias_meta.get(a) or {}).get("kind") != "description"
+            ]
+
+            if norm in personal_aliases:
+                candidates[char_key] = char
+                continue
+
+            if len(norm_tokens) == 1 and len(name_tokens) >= 2 and name_tokens[-1] == norm and len(norm) >= 3:
+                candidates[char_key] = char
+                continue
+
+            if len(norm_tokens) >= 2 and len(name_tokens) == 1 and char_name == norm_last and len(char_name) >= 3:
+                candidates[char_key] = char
+                continue
+
+        if len(candidates) == 1:
+            return next(iter(candidates.values()))
+        return None
 
     @staticmethod
     def _ref_of(refs: dict, char: Character) -> str:
