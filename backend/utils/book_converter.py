@@ -18,6 +18,32 @@ from typing import Optional
 
 logger = logging.getLogger(__name__)
 
+_TERMINAL_LINE_END_RE = re.compile(r'[.!?…:;»"\')\]—–-]$')
+_SPECIAL_LINE_START_RE = re.compile(r'^(?:#|!\[|[-*•❖—–]|\d+[.)]\s)')
+_LOWERCASE_START_RE = re.compile(r'^[a-zа-яё]')
+
+
+def _unwrap_hard_line_breaks(paragraph: str) -> str:
+    """Склеивает оборванные переносы строк внутри предложений, не трогая абзацы, диалоги и разметку."""
+    raw_lines = [line.strip() for line in paragraph.splitlines()]
+    merged: list[str] = []
+
+    for line in raw_lines:
+        if not line:
+            continue
+        if (
+            merged
+            and not _TERMINAL_LINE_END_RE.search(merged[-1])
+            and not _SPECIAL_LINE_START_RE.match(merged[-1])
+            and not _SPECIAL_LINE_START_RE.match(line)
+            and _LOWERCASE_START_RE.match(line)
+        ):
+            merged[-1] = f"{merged[-1]} {line}"
+        else:
+            merged.append(line)
+
+    return "\n".join(merged)
+
 class BookConverter:
     def __init__(self, input_file: Path, book_name: Optional[str] = None):
         if not input_file.exists():
@@ -101,9 +127,14 @@ class BookConverter:
                     (vol_dir / f"chapter_{chap_num}.md").write_text(clean_text, encoding='utf-8')
 
     def _cleanup_text(self, text: str) -> str:
-        lines = [line.strip() for line in text.splitlines() if line.strip()]
-        text = "\n".join(lines)
-        return re.sub(r'\n{3,}', '\n\n', text)
+        cleaned = text.replace('\u00A0', ' ').replace('\u200b', '')
+        cleaned = re.sub(r'\r\n?', '\n', cleaned)
+        paragraphs = [
+            _unwrap_hard_line_breaks(block)
+            for block in re.split(r'\n[ \t]*\n+', cleaned)
+            if block.strip()
+        ]
+        return "\n\n".join(p for p in paragraphs if p)
 
 
 if __name__ == '__main__':

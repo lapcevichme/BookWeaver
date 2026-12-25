@@ -383,11 +383,24 @@ class RanobeLibLoader:
                         continue
 
                     text = self._parse_content_node(data.get('content'), data.get('attachments', []), download_images)
+                    if not text.strip():
+                        has_attachments = bool(data.get('attachments'))
+                        if has_attachments and not download_images:
+                            logger.warning(
+                                f"Пропуск главы без текста (только иллюстрации, {len(data.get('attachments', []))} шт. — "
+                                f"запустите с --images): Том {vol} Глава {num}"
+                            )
+                        else:
+                            logger.warning(f"Пропуск пустой главы: Том {vol} Глава {num}")
+                        continue
+
                     chapter_url = f"https://ranobelib.me/ru/{manga_info.get('slug_url') or full_id}/read/v{vol}/c{num}?bid={selected_branch_id}"
 
                     if self.output_format == "epub":
                         self._add_chapter_to_epub(text, vol, num, ch_display, chapter_url, img_executor)
                     else:
+                        if download_images and "[Image:" in text:
+                            text = self._materialize_txt_images(text, save_dir, chapter_url, img_executor)
                         content_to_write = f"{ranobe_title}\n{ch_display}\n\n{text}"
                         file_path.write_text(content_to_write, encoding='utf-8')
 
@@ -711,10 +724,7 @@ class RanobeLibLoader:
         )
         self.epub_book.add_item(css)
 
-    def _download_image_task(self, url: str, referer: str) -> Optional[Tuple[str, str, Any]]:
-        if url in self.embedded_images:
-            return None
-
+    def _fetch_image_bytes(self, url: str, referer: str) -> Optional[Tuple[str, str, bytes]]:
         img_hash = hashlib.md5(url.encode('utf-8')).hexdigest()
 
         cached_data = None
@@ -753,21 +763,64 @@ class RanobeLibLoader:
                         logger.warning(f"       ⚠️ Не удалось скачать иллюстрацию (код {resp.status_code})")
                     return None
 
-            img_id = img_hash[:10]
-            file_name = f"images/img_{img_id}.{ext}"
-
-            img_item = epub.EpubItem(
-                uid=f"image_{img_id}",
-                file_name=file_name,
-                media_type=f"image/{'jpeg' if ext == 'jpg' else ext}",
-                content=image_data
-            )
-            return url, file_name, img_item
+            return img_hash[:10], ext, image_data
         except requests.exceptions.RequestException as e:
             if not TQDM_AVAILABLE:
                 logger.warning(f"      ⚠️ Ошибка скачивания иллюстрации: {e}")
 
         return None
+
+    def _download_image_task(self, url: str, referer: str) -> Optional[Tuple[str, str, Any]]:
+        if url in self.embedded_images:
+            return None
+
+        fetched = self._fetch_image_bytes(url, referer)
+        if not fetched:
+            return None
+
+        img_id, ext, image_data = fetched
+        file_name = f"images/img_{img_id}.{ext}"
+
+        img_item = epub.EpubItem(
+            uid=f"image_{img_id}",
+            file_name=file_name,
+            media_type=f"image/{'jpeg' if ext == 'jpg' else ext}",
+            content=image_data
+        )
+        return url, file_name, img_item
+
+    def _materialize_txt_images(
+        self,
+        text: str,
+        save_dir: Path,
+        chapter_url: str,
+        executor: ThreadPoolExecutor,
+    ) -> str:
+        image_urls = list(dict.fromkeys(re.findall(r'\[Image:\s*(.*?)\s*\]', text)))
+        to_download = [u for u in image_urls if u not in self.embedded_images]
+
+        if to_download:
+            images_dir = save_dir / "images"
+            images_dir.mkdir(parents=True, exist_ok=True)
+            results = executor.map(lambda u: (u, self._fetch_image_bytes(u, chapter_url)), to_download)
+            for url, fetched in results:
+                if not fetched:
+                    continue
+                img_id, ext, image_data = fetched
+                file_name = f"img_{img_id}.{ext}"
+                target = images_dir / file_name
+                if not target.exists():
+                    target.write_bytes(image_data)
+                self.embedded_images[url] = f"images/{file_name}"
+
+        def _replace(match: re.Match[str]) -> str:
+            url = match.group(1).strip()
+            rel = self.embedded_images.get(url)
+            if rel:
+                return f"![Иллюстрация](../{rel})"
+            return match.group(0)
+
+        return re.sub(r'\[Image:\s*(.*?)\s*\]', _replace, text)
 
     def _add_chapter_to_epub(self, text: str, vol: str, num: str, chapter_title: str, chapter_url: str,
                              executor: ThreadPoolExecutor):
@@ -866,7 +919,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="RanobeLib downloader (txt / epub)")
     parser.add_argument("url", nargs="?", help="URL тайтла (поддерживается ?bid=...)")
     parser.add_argument("--format", choices=["txt", "epub"], default="txt")
-    parser.add_argument("--images", action="store_true", help="Скачивать иллюстрации и встраивать их прямо в EPUB")
+    parser.add_argument("--images", action="store_true", help="Скачивать иллюстрации (встраиваются в EPUB или сохраняются в images/ для TXT)")
     parser.add_argument("--max-volume", type=int)
     parser.add_argument("--max-chapters", type=int, default=None, help="Ограничить загрузку первыми N главами (удобно для теста)")
     parser.add_argument("--bid", type=int, default=None, help="ID ветки перевода (переопределяет ?bid= из URL)")

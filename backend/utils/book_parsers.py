@@ -304,8 +304,11 @@ class FolderParser(BookParser):
             except Exception as e:
                 print(f"Ошибка чтения metadata.json: {e}")
 
+        def _is_hidden(path: Path) -> bool:
+            return any(part.startswith('.') for part in path.relative_to(folder_path).parts)
+
         for p in folder_path.rglob("*"):
-            if not p.is_file():
+            if not p.is_file() or _is_hidden(p):
                 continue
             if 'cover' in p.name.lower() and p.suffix.lower() in ('.jpg', '.png', '.jpeg'):
                 cover_bytes = p.read_bytes()
@@ -313,7 +316,7 @@ class FolderParser(BookParser):
                 images_dict[p.name] = p.read_bytes()
 
         for p in folder_path.rglob("*"):
-            if not p.is_file() or p.name == "info.txt" or p.suffix.lower() not in ('.txt', '.md'):
+            if not p.is_file() or _is_hidden(p) or p.name == "info.txt" or p.suffix.lower() not in ('.txt', '.md'):
                 continue
 
             vol_part = next((part for part in p.parts if 'vol_' in part), None)
