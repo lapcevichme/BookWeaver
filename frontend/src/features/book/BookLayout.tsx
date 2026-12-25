@@ -47,6 +47,7 @@ export function BookLayout() {
   const [errorStatus, setErrorStatus] = useState<number | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
   const [quickSearchOpen, setQuickSearchOpen] = useState(false);
+  const [mobileBarsHidden, setMobileBarsHidden] = useState(false);
   const showSkeleton = useDelayedLoading(loading && !bookDetails);
 
   // Global Ctrl+K / Cmd+K shortcut (works in any keyboard layout, e.g. RU/EN)
@@ -116,6 +117,51 @@ export function BookLayout() {
       ? 'recap'
       : 'read';
 
+  // Auto-hide mobile top & bottom bars while scrolling down in the reader (Focus Mode)
+  useEffect(() => {
+    if (section !== 'read') {
+      setMobileBarsHidden(false);
+      return;
+    }
+
+    let lastY = window.scrollY;
+    let accumDelta = 0;
+
+    const handleScroll = () => {
+      if (window.innerWidth >= 768) {
+        setMobileBarsHidden(false);
+        return;
+      }
+      const currentY = window.scrollY;
+      const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
+      if (currentY < 48 || (maxScroll > 120 && maxScroll - currentY < 80)) {
+        setMobileBarsHidden(false);
+        lastY = currentY;
+        accumDelta = 0;
+        return;
+      }
+
+      const delta = currentY - lastY;
+      lastY = currentY;
+      if ((delta > 0 && accumDelta < 0) || (delta < 0 && accumDelta > 0)) {
+        accumDelta = delta;
+      } else {
+        accumDelta += delta;
+      }
+
+      if (accumDelta > 28 && currentY > 96) {
+        setMobileBarsHidden(true);
+        accumDelta = 0;
+      } else if (accumDelta < -18) {
+        setMobileBarsHidden(false);
+        accumDelta = 0;
+      }
+    };
+
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    return () => window.removeEventListener('scroll', handleScroll);
+  }, [section, location.pathname]);
+
   const encodedBook = encodeURIComponent(bookId);
   const asOfQuery = activeChapter ? `?as_of=${encodeURIComponent(activeChapter.id)}` : '';
 
@@ -174,7 +220,11 @@ export function BookLayout() {
   return (
     <div className="min-h-screen bg-surface text-on-surface flex flex-col">
       {/* Floating Expressive Capsule TopBar */}
-      <header className="fixed top-0 inset-x-0 z-40 bg-gradient-to-b from-surface via-surface/95 to-transparent pt-3 pb-1">
+      <header
+        className={`fixed top-0 inset-x-0 z-40 bg-gradient-to-b from-surface via-surface/95 to-transparent pt-3 pb-1 transition-transform duration-250 ease-out md:translate-y-0 ${
+          mobileBarsHidden ? '-translate-y-full' : 'translate-y-0'
+        }`}
+      >
         <div className="mx-auto w-full max-w-6xl px-3 sm:px-6">
           <motion.nav
             initial={{ y: -14, opacity: 0 }}
@@ -316,7 +366,9 @@ export function BookLayout() {
       {/* Mobile & Compact Tablet M3 Flexible Bottom Navigation Bar (3 destinations) */}
       <nav
         aria-label="Mobile navigation"
-        className="md:hidden fixed bottom-0 inset-x-0 z-40 border-t border-outline-variant/50 bg-surface-container/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)]"
+        className={`md:hidden fixed bottom-0 inset-x-0 z-40 border-t border-outline-variant/50 bg-surface-container/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)] transition-transform duration-250 ease-out ${
+          mobileBarsHidden ? 'translate-y-full' : 'translate-y-0'
+        }`}
       >
         <div className="mx-auto grid h-16 max-w-md grid-cols-3">
           {navItems.map((item) => {

@@ -31,7 +31,7 @@ export function readReaderPrefs(): ReaderPrefs {
     const parsed = JSON.parse(raw) as Partial<ReaderPrefs>;
     return {
       fontSize:
-        typeof parsed.fontSize === 'number' && parsed.fontSize >= 14 && parsed.fontSize <= 24
+        typeof parsed.fontSize === 'number' && parsed.fontSize >= 14 && parsed.fontSize <= 32
           ? parsed.fontSize
           : DEFAULT_PREFS.fontSize,
       lineHeight:
@@ -164,7 +164,7 @@ export function ReaderSettingsPopover({ prefs, onChange }: ReaderSettingsPopover
                 <motion.button
                   type="button"
                   whileTap={{ scale: 0.9 }}
-                  onClick={() => update('fontSize', Math.min(24, prefs.fontSize + 1))}
+                  onClick={() => update('fontSize', Math.min(32, prefs.fontSize + 1))}
                   aria-label={t.reader.fontLarger}
                   className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-on-surface hover:bg-surface-container-high"
                 >

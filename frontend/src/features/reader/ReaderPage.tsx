@@ -430,9 +430,9 @@ export function ReaderPage() {
         </div>
       )}
 
-      {/* Main Reading Sheet */}
+      {/* Main Reading Sheet: edge-to-edge on mobile, expressive M3 card on sm+ */}
       <article
-        className={`rounded-[32px] border border-outline-variant/40 bg-surface-container-lowest px-5 py-6 transition-opacity duration-150 sm:px-12 sm:py-11 ${
+        className={`-mx-4 rounded-none border-y border-x-0 border-outline-variant/40 bg-surface-container-lowest px-3.5 py-5 transition-opacity duration-150 sm:mx-0 sm:rounded-[32px] sm:border sm:px-12 sm:py-11 ${
           showUpdatingFade ? 'opacity-65' : 'opacity-100'
         }`}
       >
