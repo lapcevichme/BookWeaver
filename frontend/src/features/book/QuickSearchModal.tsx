@@ -42,8 +42,18 @@ export function QuickSearchModal({
     setQuery('');
     setSelectedIndex(0);
     const timer = window.setTimeout(() => inputRef.current?.focus(), 30);
-    return () => window.clearTimeout(timer);
-  }, [open]);
+    const handleGlobalKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleGlobalKeyDown);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('keydown', handleGlobalKeyDown);
+    };
+  }, [open, onClose]);
 
   const encodedBook = encodeURIComponent(bookId);
   const asOfQuery = activeChapterId ? `?as_of=${encodeURIComponent(activeChapterId)}` : '';
@@ -153,23 +163,27 @@ export function QuickSearchModal({
                 placeholder={t.quickSearch.placeholder}
                 className="flex-1 bg-transparent text-sm font-medium text-on-surface placeholder:text-on-surface-variant/80 focus:outline-none"
               />
-              {query ? (
+              {query && (
                 <button
                   type="button"
-                  onClick={() => setQuery('')}
+                  onClick={() => {
+                    setQuery('');
+                    inputRef.current?.focus();
+                  }}
+                  aria-label="Clear search"
                   className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-on-surface-variant hover:bg-surface-container-highest"
                 >
                   <X className="h-4 w-4" />
                 </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="rounded-md bg-surface-container-highest px-1.5 py-0.5 font-mono text-[10px] font-bold text-on-surface-variant"
-                >
-                  ESC
-                </button>
               )}
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label={t.reader.closeSheet}
+                className="cursor-pointer rounded-md bg-surface-container-highest px-1.5 py-0.5 font-mono text-[10px] font-bold text-on-surface-variant hover:text-on-surface"
+              >
+                ESC
+              </button>
             </div>
 
             {/* Results */}

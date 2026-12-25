@@ -222,6 +222,7 @@ export function CharacterDetailPage() {
 
         <M3ShapeBadge
           variant={shape}
+          interactive={false}
           className={`relative z-10 h-20 w-20 shrink-0 sm:h-24 sm:w-24 ${tone}`}
           contentClassName="text-3xl font-extrabold"
         >

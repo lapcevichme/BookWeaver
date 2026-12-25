@@ -21,6 +21,23 @@ import { formatChapterCount, formatSavedBookmarkLabel } from '../../services/for
 import { M3_SPRINGS } from '../../theme/m3Tokens';
 import type { ProjectCatalogItem } from '../../types/book';
 
+function normalizeSearchText(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/[-_.,/\\[\]()]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function matchesBookQuery(book: ProjectCatalogItem, rawQuery: string, normalizedQuery: string): boolean {
+  const fields = [book.title, book.id, book.author ?? ''];
+  return fields.some((field) => {
+    const lower = field.toLowerCase();
+    if (lower.includes(rawQuery)) return true;
+    return normalizedQuery.length > 0 && normalizeSearchText(field).includes(normalizedQuery);
+  });
+}
+
 function sortCatalog(list: ProjectCatalogItem[]): ProjectCatalogItem[] {
   return [...list].sort((a, b) => {
     if (a.id === 'kusuriya_v1_test') return -1;
@@ -152,15 +169,11 @@ export function LibraryPage() {
   }, [books, query]);
 
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const list = !q
+    const rawQ = query.trim().toLowerCase();
+    const normQ = normalizeSearchText(query);
+    const list = !rawQ
       ? books
-      : books.filter(
-          (b) =>
-            b.title.toLowerCase().includes(q) ||
-            b.id.toLowerCase().includes(q) ||
-            (b.author ?? '').toLowerCase().includes(q),
-        );
+      : books.filter((b) => matchesBookQuery(b, rawQ, normQ));
     return featuredBook ? list.filter((b) => b.id !== featuredBook.id) : list;
   }, [books, query, featuredBook]);
 
@@ -297,18 +310,18 @@ export function LibraryPage() {
                       </M3ShapeBadge>
 
                       <div className="min-w-0 space-y-1.5">
-                        <div className="inline-flex items-center gap-1.5 rounded-full bg-surface-container-lowest/85 px-3 py-1 text-xs font-bold text-primary">
-                          <Sparkles className="h-3.5 w-3.5" />
-                          <span>
-                            {featuredSaved
-                              ? formatSavedBookmarkLabel(
-                                  featuredSaved,
-                                  t.bookmark.volumeShort,
-                                  t.bookmark.chapterShort,
-                                )
-                              : t.books.startReading}
-                          </span>
-                        </div>
+                        {featuredSaved && (
+                          <div className="inline-flex items-center gap-1.5 rounded-full bg-surface-container-lowest/85 px-3 py-1 text-xs font-bold text-primary">
+                            <Sparkles className="h-3.5 w-3.5" />
+                            <span>
+                              {formatSavedBookmarkLabel(
+                                featuredSaved,
+                                t.bookmark.volumeShort,
+                                t.bookmark.chapterShort,
+                              )}
+                            </span>
+                          </div>
+                        )}
                         <h2 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
                           {featuredBook.title}
                         </h2>
@@ -331,13 +344,25 @@ export function LibraryPage() {
               </motion.section>
             )}
 
-            {filtered.length > 0 && (
+            {filtered.length > 0 ? (
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {filtered.map((book, idx) => (
                   <BookShelfCard key={book.id} book={book} index={idx} />
                 ))}
               </div>
-            )}
+            ) : query.trim() ? (
+              <div className="flex flex-col items-center gap-3 rounded-[28px] bg-surface-container-low p-10 text-center">
+                <p className="text-sm text-on-surface-variant">{t.books.emptySearch}</p>
+                <button
+                  type="button"
+                  onClick={() => setQuery('')}
+                  className="m3-color-transition inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full bg-surface-container-high px-4 text-xs font-bold text-on-surface hover:bg-primary-container hover:text-on-primary-container"
+                >
+                  <X className="h-3.5 w-3.5" />
+                  <span>{t.books.resetSearch}</span>
+                </button>
+              </div>
+            ) : null}
           </>
         )}
       </main>

@@ -20,6 +20,23 @@ export class ApiError extends Error {
   }
 }
 
+function extractErrorMessage(rawText: string, status: number): string {
+  const trimmed = rawText.trim();
+  if (!trimmed) return `HTTP ${status}`;
+  try {
+    const parsed = JSON.parse(trimmed) as { detail?: unknown; message?: unknown };
+    if (typeof parsed.detail === 'string' && parsed.detail.trim()) {
+      return parsed.detail.trim();
+    }
+    if (typeof parsed.message === 'string' && parsed.message.trim()) {
+      return parsed.message.trim();
+    }
+  } catch {
+    // Not JSON — fall back to raw text
+  }
+  return trimmed;
+}
+
 async function requestJson<T>(path: string, signal?: AbortSignal): Promise<T> {
   const response = await fetch(`${API_BASE}${path}`, {
     headers: { Accept: 'application/json' },
@@ -28,7 +45,7 @@ async function requestJson<T>(path: string, signal?: AbortSignal): Promise<T> {
 
   if (!response.ok) {
     const text = await response.text().catch(() => '');
-    throw new ApiError(response.status, text || `HTTP ${response.status}`);
+    throw new ApiError(response.status, extractErrorMessage(text, response.status));
   }
 
   return (await response.json()) as T;

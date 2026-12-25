@@ -127,7 +127,7 @@ export function ChapterStepper({
               {showVolume ? `${t.bookmark.volumeShort} ${chapter.volume_num} · ` : ''}
               {t.bookmark.chapterShort} {formatChapterNumber(chapter.chapter_num)}
             </span>
-            {cleanTitle ? `— ${cleanTitle}` : `(${chapter.id})`}
+            {cleanTitle ? `— ${cleanTitle}` : null}
           </span>
           {isCurrent && <Check className="h-4 w-4 shrink-0" />}
         </button>

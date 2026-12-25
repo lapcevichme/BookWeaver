@@ -210,12 +210,13 @@ export function ReaderPage() {
     }
 
     const controller = new AbortController();
+    setChapterText(null);
     setLoading(true);
     setError(null);
 
     fetchChapterText(bookId, activeChapter.id, controller.signal)
       .then((data) => {
-        setChapterText(data);
+        if (!controller.signal.aborted) setChapterText(data);
       })
       .catch((err: unknown) => {
         if (err instanceof DOMException && err.name === 'AbortError') return;
@@ -305,6 +306,9 @@ export function ReaderPage() {
       .slice(0, 8);
   }, [codex.characters, codex.deltaMap, activeChapter]);
 
+  const isCurrentChapter = Boolean(
+    chapterText && activeChapter && chapterText.chapter_id === activeChapter.id,
+  );
   const encodedBook = encodeURIComponent(bookId);
   const asOfQuery = activeChapter ? `?as_of=${encodeURIComponent(activeChapter.id)}` : '';
   const cleanTitle = cleanChapterTitle(activeChapter?.title);
@@ -324,9 +328,9 @@ export function ReaderPage() {
         />
       </div>
 
-      {/* Compact, Single-Row Reader Control Bar */}
-      <div className="flex items-center justify-between gap-2 rounded-[28px] border border-outline-variant/50 bg-surface-container p-2.5 sm:px-4 sm:py-3">
-        <div className="min-w-0 flex-1 sm:flex-initial">
+      {/* Responsive Reader Control Bar: stacked on mobile so ChapterStepper never truncates */}
+      <div className="flex flex-col gap-2 rounded-[28px] border border-outline-variant/50 bg-surface-container p-2.5 sm:flex-row sm:items-center sm:justify-between sm:px-4 sm:py-3">
+        <div className="min-w-0 w-full sm:w-auto sm:flex-initial">
           <ChapterStepper
             chapters={bookDetails.chapters}
             activeChapter={activeChapter}
@@ -340,7 +344,7 @@ export function ReaderPage() {
           />
         </div>
 
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="flex shrink-0 items-center justify-end gap-1.5">
           {/* Toggle character name highlighting in prose */}
           <motion.button
             type="button"
@@ -350,14 +354,14 @@ export function ReaderPage() {
             aria-pressed={highlightEnabled}
             aria-label={t.reader.highlightNames}
             title={t.reader.highlightNames}
-            className={`m3-color-transition inline-flex h-11 cursor-pointer items-center gap-1.5 rounded-full px-3 text-xs font-bold sm:px-3.5 ${
+            className={`m3-color-transition inline-flex h-11 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-xs font-bold ${
               highlightEnabled
                 ? 'bg-primary-container text-on-primary-container'
                 : 'bg-surface-container-high text-on-surface-variant hover:bg-surface-container-highest'
             }`}
           >
             <Highlighter className="h-4 w-4" />
-            <span className="hidden md:inline">{t.reader.highlightNames}</span>
+            <span className="inline sm:hidden md:inline">{t.reader.highlightNames}</span>
           </motion.button>
 
           {/* Reader typography & layout settings popover (Aa) */}
@@ -470,25 +474,30 @@ export function ReaderPage() {
             </div>
             <p className="text-xs opacity-90">{t.reader.chapterTextHint}</p>
           </div>
-        ) : chapterText ? (
-          <motion.div
-            key={chapterText.chapter_id}
-            initial={{ opacity: 0, y: 14 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{
-              y: M3_SPRINGS.spatial.fast,
-              opacity: M3_SPRINGS.effects.default,
-            }}
-            className={`mx-auto ${COLUMN_WIDTH_CLASS[prefs.columnWidth]} space-y-4 break-words [overflow-wrap:anywhere] text-on-surface`}
-            style={{
-              fontSize: `${prefs.fontSize}px`,
-              lineHeight: LINE_HEIGHT_VALUE[prefs.lineHeight],
-              fontFamily:
-                prefs.fontFamily === 'serif'
-                  ? 'Georgia, "Times New Roman", serif'
-                  : 'var(--font-sans)',
-            }}
-          >
+        ) : isCurrentChapter && chapterText ? (
+          blocks.length === 0 ? (
+            <div className="mx-auto max-w-[68ch] rounded-2xl border border-dashed border-outline-variant/60 bg-surface-container-low px-5 py-8 text-center text-sm text-on-surface-variant">
+              {t.reader.chapterEmpty}
+            </div>
+          ) : (
+            <motion.div
+              key={chapterText.chapter_id}
+              initial={{ opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{
+                y: M3_SPRINGS.spatial.fast,
+                opacity: M3_SPRINGS.effects.default,
+              }}
+              className={`mx-auto ${COLUMN_WIDTH_CLASS[prefs.columnWidth]} space-y-4 break-words [overflow-wrap:anywhere] text-on-surface`}
+              style={{
+                fontSize: `${prefs.fontSize}px`,
+                lineHeight: LINE_HEIGHT_VALUE[prefs.lineHeight],
+                fontFamily:
+                  prefs.fontFamily === 'serif'
+                    ? 'Georgia, "Times New Roman", serif'
+                    : 'var(--font-sans)',
+              }}
+            >
             {blocks.map((block, idx) => {
               if (block.type === 'sceneBreak') {
                 return (
@@ -638,13 +647,14 @@ export function ReaderPage() {
                 </p>
               );
             })}
-          </motion.div>
+            </motion.div>
+          )
         ) : (
           <div className="min-h-[45vh]" />
         )}
 
         {/* Bottom Chapter Navigation */}
-        {chapterText && activeChapter && (
+        {isCurrentChapter && activeChapter && (
           <footer
             className={`mx-auto mt-10 flex ${COLUMN_WIDTH_CLASS[prefs.columnWidth]} items-center justify-between gap-2.5 border-t border-outline-variant/40 pt-6`}
           >

@@ -13,7 +13,7 @@ import { motion } from 'motion/react';
 import { ThemeControls } from '../../components/ThemeControls';
 import { useDelayedLoading } from '../../hooks/useDelayedLoading';
 import { useI18n } from '../../i18n/I18nContext';
-import { fetchBookDetails, getCachedBookDetails } from '../../services/api';
+import { ApiError, fetchBookDetails, getCachedBookDetails } from '../../services/api';
 import { readSavedBookmark, saveBookmark } from '../../services/bookmarks';
 import { getAdjacentChapter, resolveActiveChapter } from '../../services/chapters';
 import { M3_SPRINGS } from '../../theme/m3Tokens';
@@ -44,6 +44,7 @@ export function BookLayout() {
   const [bookDetails, setBookDetails] = useState<BookDetails | null>(cachedDetails);
   const [loading, setLoading] = useState(!cachedDetails);
   const [error, setError] = useState<string | null>(null);
+  const [errorStatus, setErrorStatus] = useState<number | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
   const [quickSearchOpen, setQuickSearchOpen] = useState(false);
   const showSkeleton = useDelayedLoading(loading && !bookDetails);
@@ -68,17 +69,20 @@ export function BookLayout() {
       setBookDetails(cached);
       setLoading(false);
       setError(null);
+      setErrorStatus(null);
       return;
     }
 
     const controller = new AbortController();
     setLoading(true);
     setError(null);
+    setErrorStatus(null);
 
     fetchBookDetails(bookId, controller.signal, forceRefresh)
       .then((details) => setBookDetails(details))
       .catch((err: unknown) => {
         if (err instanceof DOMException && err.name === 'AbortError') return;
+        setErrorStatus(err instanceof ApiError ? err.status : null);
         setError(err instanceof Error ? err.message : 'Unknown error');
       })
       .finally(() => {
@@ -141,20 +145,30 @@ export function BookLayout() {
     { id: 'recap' as const, label: t.tabs.recap, to: recapHref, icon: ScrollText },
   ];
 
-  // Local offsetLeft/offsetWidth pill measurement — completely immune to window.scrollY
+  // Local offsetLeft/offsetWidth pill measurement — immune to scrollY and mobile→desktop resize
+  const navContainerRef = useRef<HTMLDivElement | null>(null);
   const navItemRefs = useRef<Record<string, HTMLAnchorElement | null>>({});
   const [pillRect, setPillRect] = useState<{ left: number; width: number } | null>(null);
 
   useLayoutEffect(() => {
     const measure = () => {
       const el = navItemRefs.current[section];
-      if (el) {
+      if (el && el.offsetWidth > 0) {
         setPillRect({ left: el.offsetLeft, width: el.offsetWidth });
+      } else {
+        setPillRect(null);
       }
     };
     measure();
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    if (observer && navContainerRef.current) {
+      observer.observe(navContainerRef.current);
+    }
     window.addEventListener('resize', measure);
-    return () => window.removeEventListener('resize', measure);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', measure);
+    };
   }, [section, t.tabs.read, t.tabs.codex, t.tabs.recap]);
 
   return (
@@ -185,7 +199,10 @@ export function BookLayout() {
             </div>
 
             {/* Desktop Center Nav Pills (truly centered via 1fr_auto_1fr grid) */}
-            <div className="relative hidden md:flex justify-self-center items-center gap-1 rounded-full bg-surface-container-high/80 p-1">
+            <div
+              ref={navContainerRef}
+              className="relative hidden md:flex justify-self-center items-center gap-1 rounded-full bg-surface-container-high/80 p-1"
+            >
               {pillRect && (
                 <motion.span
                   aria-hidden="true"
@@ -244,20 +261,34 @@ export function BookLayout() {
             <div className="flex items-start gap-3">
               <AlertCircle className="mt-0.5 h-5 w-5 shrink-0" />
               <div className="space-y-1">
-                <h2 className="text-base font-bold">{t.books.errorTitle}</h2>
-                <p className="text-sm opacity-90">{error}</p>
+                <h2 className="text-base font-bold">
+                  {errorStatus === 404 ? t.books.notFoundTitle : t.books.errorTitle}
+                </h2>
+                <p className="text-sm opacity-90">
+                  {errorStatus === 404 ? error || t.books.notFoundHint : error}
+                </p>
               </div>
             </div>
-            <motion.button
-              type="button"
-              whileTap={{ scale: 0.94, borderRadius: '12px' }}
-              transition={M3_SPRINGS.spatial.fast}
-              onClick={() => setReloadTick((n) => n + 1)}
-              className="inline-flex h-11 shrink-0 cursor-pointer items-center gap-2 rounded-full bg-error px-5 text-sm font-bold text-on-error"
-            >
-              <RefreshCw className="h-4 w-4" />
-              <span>{t.books.retry}</span>
-            </motion.button>
+            {errorStatus === 404 ? (
+              <Link
+                to="/"
+                className="inline-flex h-11 shrink-0 items-center gap-2 rounded-full bg-error px-5 text-sm font-bold text-on-error"
+              >
+                <ArrowLeft className="h-4 w-4" />
+                <span>{t.app.backToLibrary}</span>
+              </Link>
+            ) : (
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.94, borderRadius: '12px' }}
+                transition={M3_SPRINGS.spatial.fast}
+                onClick={() => setReloadTick((n) => n + 1)}
+                className="inline-flex h-11 shrink-0 cursor-pointer items-center gap-2 rounded-full bg-error px-5 text-sm font-bold text-on-error"
+              >
+                <RefreshCw className="h-4 w-4" />
+                <span>{t.books.retry}</span>
+              </motion.button>
+            )}
           </div>
         ) : showSkeleton ? (
           <div className="mx-auto max-w-3xl space-y-4">

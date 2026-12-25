@@ -19,8 +19,12 @@ export interface Dictionary {
     searchPlaceholder: string;
     loading: string;
     empty: string;
+    emptySearch: string;
+    resetSearch: string;
     errorTitle: string;
     errorHint: string;
+    notFoundTitle: string;
+    notFoundHint: string;
     retry: string;
     unknownAuthor: string;
     chaptersCount: string;
@@ -49,6 +53,7 @@ export interface Dictionary {
     loadingChapter: string;
     chapterTextMissing: string;
     chapterTextHint: string;
+    chapterEmpty: string;
     inThisChapter: string;
     openCodex: string;
     nextChapterCta: string;
